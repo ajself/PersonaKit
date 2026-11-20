@@ -54,7 +54,9 @@ public struct ReferenceNode: Hashable, Sendable, Comparable {
 }
 
 /// A directed reference from one entity to another via a named field.
-public struct ReferenceEdge: Hashable, Sendable {
+///
+/// Edges sort by (from, field, to).
+public struct ReferenceEdge: Hashable, Sendable, Comparable {
   public let from: ReferenceNode
   public let to: ReferenceNode
   public let field: String
@@ -63,6 +65,12 @@ public struct ReferenceEdge: Hashable, Sendable {
     self.from = from
     self.to = to
     self.field = field
+  }
+
+  public static func < (lhs: ReferenceEdge, rhs: ReferenceEdge) -> Bool {
+    if lhs.from != rhs.from { return lhs.from < rhs.from }
+    if lhs.field != rhs.field { return lhs.field < rhs.field }
+    return lhs.to < rhs.to
   }
 }
 
