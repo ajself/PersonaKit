@@ -122,6 +122,9 @@ public struct RemovalBlocker: Hashable, Sendable {
     case keptReferrer
     /// A referrer in another scope; it is never edited or locked in, so no unlink clears it.
     case otherScopeReferrer
+    /// A kept directive's workstream lists the removed session. No unlink clears it; the directive must go or
+    /// the session must stay.
+    case workstreamReferrer
   }
 
   /// The removed item that can't go yet.

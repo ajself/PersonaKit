@@ -590,6 +590,140 @@ struct RemovalPlannerTests {
     #expect(plan.retained == [item(.persona, "gp", .otherScope([node(.session, "s1")]))])
   }
 
+  // MARK: - 11b. Workstreams
+
+  @Test
+  func aKeptDirectiveWhoseWorkstreamListsARemovedSessionBlocksIt() {
+    var library = Library()
+    library.personas = [persona("p")]
+    library.directives = [directive("release", workstream: ["draft", "review"])]
+    library.sessions = [
+      session("draft", persona: "p", directive: "release"),
+      session("review", persona: "p", directive: "release"),
+    ]
+
+    let plan = library.plan(RemovalRequest(roots: [node(.session, "review")]))
+
+    #expect(
+      plan.blockers == [
+        RemovalBlocker(
+          node: node(.session, "review"),
+          referrer: node(.directive, "release"),
+          kind: .workstreamReferrer,
+          clearingUnlinks: []
+        )
+      ]
+    )
+    #expect(
+      plan.dependencies.contains(RemovalFileReference(scope: .project, path: "Packs/directives/release.directive.json"))
+    )
+    #expect(!plan.isApplicable)
+
+    let both = library.plan(RemovalRequest(roots: [node(.session, "draft"), node(.session, "review")]))
+
+    #expect(both.blockers.isEmpty)
+    #expect(
+      both.removals.contains(
+        item(.directive, "release", .onlyUsedBy([node(.session, "draft"), node(.session, "review")]))
+      )
+    )
+    #expect(both.isApplicable)
+  }
+
+  @Test
+  func aWorkstreamInAnotherScopeBlocksUnlessTheRemovedSessionShadowsWhatItWillResolveTo() {
+    var library = Library()
+    library.personas = [persona("p")]
+    library.directives = [directive("d"), directive("global-release", workstream: ["s"])]
+    library.sessions = [session("s", persona: "p", directive: "d")]
+    library.scopes = [node(.directive, "global-release"): .global]
+
+    let plan = library.plan(RemovalRequest(roots: [node(.session, "s")]))
+
+    #expect(
+      plan.blockers == [
+        RemovalBlocker(
+          node: node(.session, "s"),
+          referrer: node(.directive, "global-release"),
+          kind: .workstreamReferrer,
+          clearingUnlinks: []
+        )
+      ]
+    )
+
+    library.shadowed = [node(.session, "s"): .global]
+    let shadowing = library.plan(RemovalRequest(roots: [node(.session, "s")]))
+
+    #expect(shadowing.blockers.isEmpty)
+    #expect(shadowing.isApplicable)
+  }
+
+  @Test
+  func aSameScopeWorkstreamBlocksEvenWhenTheRemovedSessionShadowsAnother() {
+    var library = Library()
+    library.personas = [persona("p")]
+    library.directives = [directive("d"), directive("release", workstream: ["s"])]
+    library.sessions = [session("s", persona: "p", directive: "d")]
+    library.shadowed = [node(.session, "s"): .global]
+
+    let plan = library.plan(RemovalRequest(roots: [node(.session, "s")]))
+
+    #expect(plan.blockers.map(\.referrer) == [node(.directive, "release")])
+    #expect(plan.blockers.map(\.kind) == [.workstreamReferrer])
+  }
+
+  @Test
+  func withCleanupOffAWorkstreamBlocksUntilItsDirectiveIsIncluded() {
+    var library = Library()
+    library.personas = [persona("p")]
+    library.directives = [directive("release", workstream: ["draft", "review"])]
+    library.sessions = [
+      session("draft", persona: "p", directive: "release"),
+      session("review", persona: "p", directive: "release"),
+    ]
+    let roots: Set = [node(.session, "draft"), node(.session, "review")]
+
+    let plain = library.plan(RemovalRequest(roots: roots, cleanup: false))
+
+    #expect(plain.blockers.map(\.node) == [node(.session, "draft"), node(.session, "review")])
+    #expect(plain.blockers.allSatisfy { $0.referrer == node(.directive, "release") && $0.kind == .workstreamReferrer })
+
+    let included = library.plan(RemovalRequest(roots: roots, include: [node(.directive, "release")], cleanup: false))
+
+    #expect(included.blockers.isEmpty)
+    #expect(included.isApplicable)
+  }
+
+  @Test
+  func aLockedInSessionAWorkstreamListsBlocksAndKeepingItIsStillAConflict() {
+    var library = Library()
+    library.personas = [persona("p"), persona("q")]
+    library.directives = [directive("d"), directive("release", workstream: ["s"])]
+    library.sessions = [
+      session("s", persona: "p", directive: "d"),
+      session("t", persona: "q", directive: "release"),
+    ]
+
+    let plan = library.plan(RemovalRequest(roots: [node(.persona, "p")]))
+
+    #expect(plan.removals.contains(item(.session, "s", .requiredByRoot([node(.persona, "p")]))))
+    #expect(
+      plan.blockers == [
+        RemovalBlocker(
+          node: node(.session, "s"),
+          referrer: node(.directive, "release"),
+          kind: .workstreamReferrer,
+          clearingUnlinks: []
+        )
+      ]
+    )
+
+    let kept = library.plan(RemovalRequest(roots: [node(.persona, "p")], keep: [node(.session, "s")]))
+
+    #expect(kept.conflicts == [RemovalConflict(session: node(.session, "s"), requiredBy: [node(.persona, "p")])])
+    #expect(!kept.isApplicable)
+  }
+
   // MARK: - 12. Warnings
 
   @Test
@@ -900,7 +1034,7 @@ private func kit(_ id: String, skills: [String] = []) -> Kit {
   Kit(id: id, version: "1.0", name: id, summary: "", skillIds: skills)
 }
 
-private func directive(_ id: String, requires: [String] = []) -> Directive {
+private func directive(_ id: String, requires: [String] = [], workstream sessions: [String] = []) -> Directive {
   Directive(
     id: id,
     version: "1.0",
@@ -909,7 +1043,17 @@ private func directive(_ id: String, requires: [String] = []) -> Directive {
     steps: [],
     acceptanceCriteria: [],
     verification: [],
-    requiresSkillIds: requires
+    requiresSkillIds: requires,
+    workstream: sessions.first.map { entry in
+      Directive.Workstream(
+        id: "\(id)-workstream",
+        phase: "phase-0",
+        entrySessionId: entry,
+        requiredCloseoutSessionId: nil,
+        nodes: sessions.enumerated().map { Directive.Workstream.Node(sessionId: $1, phase: "phase-\($0)") },
+        edges: []
+      )
+    }
   )
 }
 

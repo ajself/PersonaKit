@@ -35,6 +35,9 @@ private struct RemovalPlanning {
   let nodes: Set<ReferenceNode>
   let edges: Set<ReferenceEdge>
   let incoming: [ReferenceNode: [ReferenceEdge]]
+  /// Directives whose workstream lists each loaded session. These links aren't graph edges, so they never
+  /// drive the walk; they only block removing the sessions they name.
+  let workstreamReferrers: [ReferenceNode: [ReferenceNode]]
 
   var rejections: Set<RemovalRejection> = []
   var warnings: Set<RemovalWarning> = []
@@ -74,6 +77,15 @@ private struct RemovalPlanning {
     self.edges = edges
     self.warnings = dangling
     self.incoming = Dictionary(grouping: edges, by: \.to)
+
+    var workstreamReferrers: [ReferenceNode: Set<ReferenceNode>] = [:]
+    for directive in registry.directives {
+      for sessionId in directive.workstream?.nodes.map(\.sessionId) ?? [] where sessionsById[sessionId] != nil {
+        workstreamReferrers[ReferenceNode(type: .session, id: sessionId), default: []]
+          .insert(ReferenceNode(type: .directive, id: directive.id))
+      }
+    }
+    self.workstreamReferrers = workstreamReferrers.mapValues { $0.sorted() }
   }
 
   mutating func run() -> RemovalPlan {
@@ -272,6 +284,16 @@ private struct RemovalPlanning {
         } else if !resolvesToShadowed(node, from: referrer) {
           blockers.append(
             RemovalBlocker(node: node, referrer: referrer, kind: .otherScopeReferrer, clearingUnlinks: [])
+          )
+        }
+      }
+    }
+
+    for (session, directives) in workstreamReferrers where removed[session] != nil {
+      for directive in directives where removed[directive] == nil {
+        if sameScope(directive, session) || !resolvesToShadowed(session, from: directive) {
+          blockers.append(
+            RemovalBlocker(node: session, referrer: directive, kind: .workstreamReferrer, clearingUnlinks: [])
           )
         }
       }
@@ -475,7 +497,7 @@ private struct RemovalPlanning {
   }
 
   private func referrersOfRemoved() -> Set<ReferenceNode> {
-    Set(removed.keys.flatMap { (incoming[$0] ?? []).map(\.from) })
+    Set(removed.keys.flatMap { (incoming[$0] ?? []).map(\.from) + (workstreamReferrers[$0] ?? []) })
   }
 
   private mutating func rejectMissingProvenance(candidateUnlinks: Set<ReferenceEdge>) {
