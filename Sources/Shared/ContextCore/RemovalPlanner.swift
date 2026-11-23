@@ -2,8 +2,9 @@ import Foundation
 
 /// Plans the removal of PersonaKit entities without breaking the reference graph.
 ///
-/// Pure and deterministic: no file IO, and the same inputs in any order give an equal plan. The planner never
-/// throws. Blockers, hard stops, conflicts, warnings, and refused request entries are data in the plan.
+/// Pure and deterministic: no file IO, and the same inputs in any order give an equal plan, given unique session
+/// ids (a loaded scope set has them). The planner never throws. Blockers, hard stops, conflicts, warnings, and
+/// refused request entries are data in the plan.
 ///
 /// Keeping is always allowed. An item is removed only when every referrer is also removed (or unlinked),
 /// so an applicable plan can't leave a dangling reference.
@@ -102,8 +103,8 @@ private struct RemovalPlanning {
     let affectedSessions = findAffectedSessions(unlinks: unlinks)
     let hardStops = findHardStops(affectedSessions: affectedSessions, unlinks: unlinks, blockers: blockers)
 
-    rejectMissingProvenance(candidateUnlinks: candidateUnlinks)
-    addScopeWarnings(unlinks: unlinks)
+    rejectMissingProvenance()
+    addScopeWarnings()
 
     return RemovalPlan(
       removals: removed.map { RemovalItem(node: $0.key, reason: $0.value) }.sorted { $0.node < $1.node },
@@ -115,7 +116,7 @@ private struct RemovalPlanning {
       warnings: warnings.sorted { $0.sortKey < $1.sortKey },
       rejections: rejections.sorted { $0.sortKey < $1.sortKey },
       affectedSessions: affectedSessions,
-      dependencies: dependencies(unlinks: unlinks)
+      dependencies: dependencies()
     )
   }
 
@@ -131,8 +132,9 @@ private struct RemovalPlanning {
     return requested.intersection(nodes)
   }
 
-  /// Unlinks that are list references in the graph within one scope. Whether the target is removed is
-  /// checked after the walk.
+  /// Unlinks that are list references in the graph within one scope. An endpoint without provenance has an
+  /// unknown scope, so it is rejected as missing provenance. Whether the target is removed is checked after the
+  /// walk.
   private mutating func screenUnlinks() -> Set<ReferenceEdge> {
     var candidates: Set<ReferenceEdge> = []
     for edge in request.unlink {
@@ -140,6 +142,10 @@ private struct RemovalPlanning {
         rejections.insert(.unlinkNotInGraph(edge))
       } else if requiredFields.contains(edge.field) {
         rejections.insert(.unlinkRequiredField(edge))
+      } else if provenance[edge.from] == nil || provenance[edge.to] == nil {
+        for node in [edge.from, edge.to] where provenance[node] == nil {
+          rejections.insert(.missingProvenance(node))
+        }
       } else if !sameScope(edge.from, edge.to) {
         rejections.insert(.unlinkCrossScope(edge))
       } else {
@@ -352,7 +358,7 @@ private struct RemovalPlanning {
     // A blocked item stays, and so does everything the walk removed only through it.
     var held = Set(blockers.map(\.node))
     for node in removed.keys.sorted() where !held.contains(node) {
-      if (incoming[node] ?? []).contains(where: { held.contains($0.from) && !unlinks.contains($0) }) {
+      if (incoming[node] ?? []).contains(where: { held.contains($0.from) }) {
         held.insert(node)
       }
     }
@@ -423,49 +429,28 @@ private struct RemovalPlanning {
     }
 
     var personas: [String: Persona] = [:]
-    for persona in registry.personas where !isGone(.persona, persona.id) {
-      personas[persona.id] = Persona(
-        id: persona.id,
-        version: persona.version,
-        name: persona.name,
-        summary: persona.summary,
-        responsibilities: persona.responsibilities,
-        values: persona.values,
-        nonGoals: persona.nonGoals,
-        environment: persona.environment,
-        defaultKitIds: remaining(persona.defaultKitIds, from: .persona, persona.id, "defaultKitIds"),
-        allowedSkillIds: remaining(persona.allowedSkillIds, from: .persona, persona.id, "allowedSkillIds"),
-        forbiddenSkillIds: remaining(persona.forbiddenSkillIds, from: .persona, persona.id, "forbiddenSkillIds"),
-        forbiddenCapabilities: persona.forbiddenCapabilities
-      )
+    for var persona in registry.personas where !isGone(.persona, persona.id) {
+      persona.defaultKitIds = remaining(persona.defaultKitIds, from: .persona, persona.id, "defaultKitIds")
+      persona.allowedSkillIds = remaining(persona.allowedSkillIds, from: .persona, persona.id, "allowedSkillIds")
+      persona.forbiddenSkillIds = remaining(persona.forbiddenSkillIds, from: .persona, persona.id, "forbiddenSkillIds")
+      personas[persona.id] = persona
     }
 
     var kits: [String: Kit] = [:]
-    for kit in registry.kits where !isGone(.kit, kit.id) {
-      kits[kit.id] = Kit(
-        id: kit.id,
-        version: kit.version,
-        name: kit.name,
-        summary: kit.summary,
-        skillIds: kit.skillIds.map { remaining($0, from: .kit, kit.id, "skillIds") }
-      )
+    for var kit in registry.kits where !isGone(.kit, kit.id) {
+      kit.skillIds = kit.skillIds.map { remaining($0, from: .kit, kit.id, "skillIds") }
+      kits[kit.id] = kit
     }
 
     var directives: [String: Directive] = [:]
-    for directive in registry.directives where !isGone(.directive, directive.id) {
-      directives[directive.id] = Directive(
-        id: directive.id,
-        version: directive.version,
-        title: directive.title,
-        goal: directive.goal,
-        steps: directive.steps,
-        acceptanceCriteria: directive.acceptanceCriteria,
-        verification: directive.verification,
-        requiresSkillIds: remaining(directive.requiresSkillIds, from: .directive, directive.id, "requiresSkillIds"),
-        workstream: directive.workstream,
-        parameters: directive.parameters,
-        risk: directive.risk
+    for var directive in registry.directives where !isGone(.directive, directive.id) {
+      directive.requiresSkillIds = remaining(
+        directive.requiresSkillIds,
+        from: .directive,
+        directive.id,
+        "requiresSkillIds"
       )
+      directives[directive.id] = directive
     }
 
     var skills: [String: Skill] = [:]
@@ -500,18 +485,16 @@ private struct RemovalPlanning {
     Set(removed.keys.flatMap { (incoming[$0] ?? []).map(\.from) + (workstreamReferrers[$0] ?? []) })
   }
 
-  private mutating func rejectMissingProvenance(candidateUnlinks: Set<ReferenceEdge>) {
-    var relevant = Set(removed.keys).union(retained.keys).union(referrersOfRemoved())
-    for edge in candidateUnlinks {
-      relevant.insert(edge.from)
-      relevant.insert(edge.to)
-    }
+  private mutating func rejectMissingProvenance() {
+    let relevant = Set(removed.keys).union(retained.keys).union(referrersOfRemoved())
     for node in relevant where provenance[node] == nil {
       rejections.insert(.missingProvenance(node))
     }
   }
 
-  private mutating func addScopeWarnings(unlinks: Set<ReferenceEdge>) {
+  /// An accepted unlink stays in one scope and its target is removed, so a global unlink always comes with a
+  /// removed global item and needs no check of its own.
+  private mutating func addScopeWarnings() {
     var touchesGlobal = false
     for node in removed.keys {
       guard let provenance = provenance[node] else { continue }
@@ -520,16 +503,14 @@ private struct RemovalPlanning {
       }
       if provenance.scope == .global { touchesGlobal = true }
     }
-    if unlinks.contains(where: { scope(of: $0.from) == .global }) {
-      touchesGlobal = true
-    }
     if touchesGlobal {
       warnings.insert(.unseenProjects)
     }
   }
 
-  private func dependencies(unlinks: Set<ReferenceEdge>) -> [RemovalFileReference] {
-    let nodes = Set(removed.keys).union(unlinks.map(\.from)).union(referrersOfRemoved())
+  /// Edited items need no separate entry: an accepted unlink's source is a referrer of its removed target.
+  private func dependencies() -> [RemovalFileReference] {
+    let nodes = Set(removed.keys).union(referrersOfRemoved())
     var files: Set<RemovalFileReference> = []
     for node in nodes {
       guard let provenance = provenance[node] else { continue }

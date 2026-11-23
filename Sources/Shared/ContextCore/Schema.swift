@@ -10,9 +10,9 @@ public struct Persona: Codable, Sendable {
   public let values: [String]
   public let nonGoals: [String]
   public let environment: [String]?
-  public let defaultKitIds: [String]
-  public let allowedSkillIds: [String]
-  public let forbiddenSkillIds: [String]
+  public internal(set) var defaultKitIds: [String]
+  public internal(set) var allowedSkillIds: [String]
+  public internal(set) var forbiddenSkillIds: [String]
   public let forbiddenCapabilities: [String]?
 
   public init(
@@ -50,7 +50,7 @@ public struct Kit: Codable, Sendable {
   public let version: String
   public let name: String
   public let summary: String
-  public let skillIds: [String]?
+  public internal(set) var skillIds: [String]?
 
   public init(
     id: String,
@@ -224,7 +224,7 @@ public struct Directive: Codable, Sendable {
   public let steps: [Step]
   public let acceptanceCriteria: [String]
   public let verification: [VerificationItem]
-  public let requiresSkillIds: [String]
+  public internal(set) var requiresSkillIds: [String]
   public let workstream: Workstream?
   public let parameters: [Parameter]
   public let risk: Risk?

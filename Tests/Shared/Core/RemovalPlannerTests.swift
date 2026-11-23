@@ -763,6 +763,156 @@ struct RemovalPlannerTests {
     #expect(plan.retained.isEmpty)
   }
 
+  // MARK: - 13b. Review gaps
+
+  @Test
+  func aNodeWithRemovedReferrersInBothScopesIsOtherScope() {
+    var library = Library()
+    library.personas = [persona("p", kits: ["k"]), persona("gp", kits: ["k"])]
+    library.kits = [kit("k")]
+    library.scopes = [node(.persona, "gp"): .global]
+
+    let plan = library.plan(RemovalRequest(roots: [node(.persona, "p"), node(.persona, "gp")]))
+
+    #expect(plan.removals == [item(.persona, "gp", .selected), item(.persona, "p", .selected)])
+    #expect(plan.retained == [item(.kit, "k", .otherScope([node(.persona, "gp")]))])
+    #expect(plan.isApplicable)
+  }
+
+  @Test
+  func aSameScopeReferrerOfAShadowingItemStillBlocks() {
+    var library = Library()
+    library.personas = [persona("p", kits: ["k"])]
+    library.kits = [kit("k")]
+    library.shadowed = [node(.kit, "k"): .global]
+    let kitEdge = edge(node(.persona, "p"), "defaultKitIds", node(.kit, "k"))
+
+    let plan = library.plan(RemovalRequest(roots: [node(.kit, "k")]))
+
+    #expect(
+      plan.blockers == [
+        RemovalBlocker(
+          node: node(.kit, "k"),
+          referrer: node(.persona, "p"),
+          kind: .keptReferrer,
+          clearingUnlinks: [RemovalUnlink(edge: kitEdge)]
+        )
+      ]
+    )
+  }
+
+  @Test
+  func dependenciesCoverEveryPathInBothScopesAndUneditedReferrers() {
+    var library = Library()
+    library.personas = [persona("p", kits: ["k"])]
+    library.kits = [kit("k"), kit("gk")]
+    library.skills = [skill("sk")]
+    library.scopes = [node(.kit, "gk"): .global]
+    library.extraPaths = [node(.skill, "sk"): ["Packs/skills/sk.md"]]
+
+    let plan = library.plan(RemovalRequest(roots: [node(.kit, "k"), node(.kit, "gk"), node(.skill, "sk")]))
+
+    #expect(
+      plan.dependencies == [
+        RemovalFileReference(scope: .project, path: "Packs/kits/k.kit.json"),
+        RemovalFileReference(scope: .project, path: "Packs/personas/p.persona.json"),
+        RemovalFileReference(scope: .project, path: "Packs/skills/sk.md"),
+        RemovalFileReference(scope: .project, path: "Packs/skills/sk.skill.json"),
+        RemovalFileReference(scope: .global, path: "Packs/kits/gk.kit.json"),
+      ]
+    )
+  }
+
+  @Test
+  func anUnlinkWhoseEndpointHasNoProvenanceIsRejectedForTheMissingProvenance() {
+    var library = Library()
+    library.personas = [persona("p", kits: ["k"])]
+    library.kits = [kit("k")]
+    library.withoutProvenance = [node(.persona, "p")]
+    let kitEdge = edge(node(.persona, "p"), "defaultKitIds", node(.kit, "k"))
+
+    let plan = library.plan(RemovalRequest(roots: [node(.kit, "k")], unlink: [kitEdge]))
+
+    #expect(plan.rejections == [.missingProvenance(node(.persona, "p"))])
+    #expect(plan.unlinks.isEmpty)
+    #expect(!plan.isApplicable)
+
+    // With the target kept, nothing else makes the persona a dependency, so only the unlink screening catches it.
+    library.kits.append(kit("other"))
+    let keptTarget = library.plan(RemovalRequest(roots: [node(.kit, "other")], unlink: [kitEdge]))
+
+    #expect(keptTarget.rejections == [.missingProvenance(node(.persona, "p"))])
+    #expect(!keptTarget.isApplicable)
+  }
+
+  @Test
+  func aPlanWithSeveralOfEveryListIsEqualForPermutedSessions() {
+    var library = Library()
+    library.personas = [
+      persona("q1", kits: ["k1"]),
+      persona("q2", kits: ["k2", "ghost"]),
+      persona("q3", kits: ["k2"]),
+    ]
+    library.kits = [kit("k1"), kit("k2")]
+    library.directives = [directive("d")]
+    library.sessions = [
+      session("s1", persona: "q1", directive: "d"),
+      session("s3", persona: "q1", directive: "d"),
+      session("s2", persona: "q2", directive: "d"),
+    ]
+    library.shadowed = [node(.kit, "k2"): .global]
+    let unlink = edge(node(.persona, "q1"), "defaultKitIds", node(.kit, "k1"))
+    let request = RemovalRequest(
+      roots: [node(.kit, "k1"), node(.kit, "k2"), node(.kit, "missing-a"), node(.kit, "missing-b")],
+      keep: [node(.persona, "missing-c"), node(.persona, "missing-d")],
+      unlink: [unlink]
+    )
+
+    let forward = library.plan(request)
+    let reversed = library.plan(request, sessions: library.sessions.reversed())
+
+    #expect(forward == reversed)
+    #expect(forward.blockers.map(\.referrer) == [node(.persona, "q2"), node(.persona, "q3")])
+    #expect(
+      forward.affectedSessions == [
+        RemovalAffectedSession(session: node(.session, "s1"), edges: [unlink]),
+        RemovalAffectedSession(session: node(.session, "s3"), edges: [unlink]),
+      ]
+    )
+    #expect(
+      forward.rejections == [
+        .unknownRoot(node(.kit, "missing-a")),
+        .unknownRoot(node(.kit, "missing-b")),
+        .unknownKeep(node(.persona, "missing-c")),
+        .unknownKeep(node(.persona, "missing-d")),
+      ]
+    )
+    #expect(
+      forward.warnings == [
+        .danglingReference(edge(node(.persona, "q2"), "defaultKitIds", node(.kit, "ghost"))),
+        .revealsShadowed(node(.kit, "k2"), scope: .global),
+      ]
+    )
+  }
+
+  @Test
+  func aSkillForbiddenCapabilitiesAlreadyWithholdIsNotANewHardStop() {
+    var library = Library()
+    library.personas = [persona("p", kits: ["k"], allowed: ["w", "a"], forbiddenCapabilities: ["write"])]
+    library.kits = [kit("k", skills: ["w"])]
+    library.directives = [directive("d")]
+    library.skills = [skill("w", capabilities: ["write"]), skill("a")]
+    library.sessions = [session("s", persona: "p", directive: "d")]
+    let allowedEdge = edge(node(.persona, "p"), "allowedSkillIds", node(.skill, "a"))
+
+    let plan = library.plan(RemovalRequest(roots: [node(.skill, "a")], unlink: [allowedEdge]))
+
+    #expect(plan.affectedSessions.map(\.session) == [node(.session, "s")])
+    #expect(plan.hardStops.isEmpty)
+    #expect(plan.warnings.isEmpty)
+    #expect(plan.isApplicable)
+  }
+
   // MARK: - 14. Determinism
 
   @Test
@@ -956,6 +1106,7 @@ private struct Library {
   var scopes: [ReferenceNode: RemovalScope] = [:]
   var shadowed: [ReferenceNode: RemovalScope] = [:]
   var withoutProvenance: Set<ReferenceNode> = []
+  var extraPaths: [ReferenceNode: [String]] = [:]
 
   var registry: Registry {
     Registry(
@@ -977,7 +1128,7 @@ private struct Library {
       result[node] = RemovalProvenance(
         scope: scopes[node] ?? .project,
         shadowedScope: shadowed[node],
-        paths: [path(for: node)]
+        paths: [path(for: node)] + (extraPaths[node] ?? [])
       )
     }
     return result
@@ -1014,7 +1165,8 @@ private func persona(
   _ id: String,
   kits: [String] = [],
   allowed: [String] = [],
-  forbidden: [String] = []
+  forbidden: [String] = [],
+  forbiddenCapabilities: [String]? = nil
 ) -> Persona {
   Persona(
     id: id,
@@ -1026,7 +1178,8 @@ private func persona(
     nonGoals: [],
     defaultKitIds: kits,
     allowedSkillIds: allowed,
-    forbiddenSkillIds: forbidden
+    forbiddenSkillIds: forbidden,
+    forbiddenCapabilities: forbiddenCapabilities
   )
 }
 
@@ -1057,12 +1210,13 @@ private func directive(_ id: String, requires: [String] = [], workstream session
   )
 }
 
-private func skill(_ id: String, grounding: Bool = false) -> Skill {
+private func skill(_ id: String, grounding: Bool = false, capabilities: [String]? = nil) -> Skill {
   Skill(
     id: id,
     version: "1.0",
     name: id,
     description: "",
+    capabilities: capabilities,
     triggerRules: grounding ? [SkillTriggerRule(pathGlobs: ["**/*.md"], skillTags: nil)] : nil
   )
 }
