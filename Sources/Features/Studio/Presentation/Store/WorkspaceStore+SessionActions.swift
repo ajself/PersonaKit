@@ -102,30 +102,6 @@ extension WorkspaceStore {
     sessionFeatureModel.clearDraftMap()
   }
 
-  func requestSessionDeletion(_ session: WorkspaceSessionListItem) {
-    sessionEditorFeatureModel.requestDeletion(
-      of: session,
-      workspaceURL: workspaceURL
-    )
-  }
-
-  func cancelSessionDeletion() {
-    sessionEditorFeatureModel.cancelDeletion()
-  }
-
-  func confirmSessionDeletion(
-    _ presentation: SessionDeletionPresentation,
-    onDeleted: @MainActor @escaping (String) -> Void
-  ) {
-    sessionEditorFeatureModel.confirmDeletion(
-      presentation,
-      snapshot: snapshot,
-      workspaceURL: workspaceURL,
-      onWorkspaceMutation: { self.loadWorkspace() },
-      onDeleted: onDeleted
-    )
-  }
-
   /// Drops work tied to the previous selection: a pending editor load and the last
   /// Copy/Export message.
   func sessionSelectionDidChange() {

@@ -161,66 +161,6 @@ struct WorkspaceStoreSessionActionsTests {
   }
 
   @Test
-  func confirmSessionDeletionForwardsToSessionManager() async throws {
-    let workspaceURL = URL(fileURLWithPath: "/Workspace/../Workspace")
-
-    let store = WorkspaceStore(
-      snapshotBuilder: WorkspaceStoreStubSnapshotBuilder { _ in
-        WorkspaceSnapshot(
-          sessions: [
-            WorkspaceSessionListItem(
-              id: "session-delete",
-              personaId: "persona-a",
-              directiveId: "directive-a",
-              fileURL: URL(fileURLWithPath: "/Workspace/.personakit/Sessions/session-delete.session.json"),
-              sourceScope: .project
-            )
-          ],
-          personas: [],
-          directives: [],
-          kits: [],
-          skills: []
-        )
-      },
-      workspaceValidator: WorkspaceStoreStubWorkspaceValidator { _ in
-        WorkspaceValidationSnapshot(summary: "ok", issues: [])
-      },
-      sessionManager: WorkspaceStoreStubSessionManager(
-        loadDraftHandler: { _ in
-          WorkspaceSessionDraft(
-            id: "",
-            personaId: "",
-            directiveId: "",
-            kitOverrides: []
-          )
-        },
-        saveSessionHandler: { _, _, _, _, _, _ in
-          "unused"
-        },
-        deleteSessionHandler: { workspaceURL, sessionID in
-          #expect(workspaceURL.path() == "/Workspace")
-          #expect(sessionID == "session-delete")
-        }
-      )
-    )
-
-    store.workspaceURL = workspaceURL
-    store.loadWorkspace()
-
-    await waitFor {
-      store.snapshot.sessions.first?.id == "session-delete"
-    }
-
-    var deletedSessionIDs: [String] = []
-    store.requestSessionDeletion(store.snapshot.sessions[0])
-    let presentation = try #require(store.pendingSessionDeletion)
-    store.confirmSessionDeletion(presentation) { deletedSessionIDs.append($0) }
-
-    await waitFor { deletedSessionIDs == ["session-delete"] }
-    #expect(store.sessionActionErrorMessage == nil)
-  }
-
-  @Test
   func saveSessionRejectsExpectedWorkspaceMismatchBeforeMutating() async throws {
     let recorder = SessionMutationRecorder()
     let currentWorkspaceURL = URL(fileURLWithPath: "/WorkspaceB")
@@ -285,83 +225,6 @@ struct WorkspaceStoreSessionActionsTests {
       )
     }
     #expect(recorder.saveCount == 0)
-  }
-
-  @Test
-  func confirmSessionDeletionRejectsStaleSessionFileBeforeMutating() async throws {
-    let recorder = SessionMutationRecorder()
-    let workspaceURL = URL(fileURLWithPath: "/Workspace")
-    let currentSessionFileURL = URL(
-      fileURLWithPath: "/Workspace/.personakit/Sessions/session-delete.session.json"
-    )
-    let staleSessionFileURL = URL(
-      fileURLWithPath: "/Workspace/.personakit/Sessions/session-delete-old.session.json"
-    )
-    let snapshot = WorkspaceSnapshot(
-      sessions: [
-        WorkspaceSessionListItem(
-          id: "session-delete",
-          personaId: "persona-a",
-          directiveId: "directive-a",
-          fileURL: currentSessionFileURL,
-          sourceScope: .project
-        )
-      ],
-      personas: [],
-      directives: [],
-      kits: [],
-      skills: []
-    )
-    let store = WorkspaceStore(
-      snapshotBuilder: WorkspaceStoreStubSnapshotBuilder { _ in
-        snapshot
-      },
-      workspaceValidator: WorkspaceStoreStubWorkspaceValidator { _ in
-        WorkspaceValidationSnapshot(summary: "ok", issues: [])
-      },
-      sessionManager: WorkspaceStoreStubSessionManager(
-        loadDraftHandler: { _ in
-          WorkspaceSessionDraft(
-            id: "",
-            personaId: "",
-            directiveId: "",
-            kitOverrides: []
-          )
-        },
-        saveSessionHandler: { _, _, _, _, _, _ in
-          "unused"
-        },
-        deleteSessionHandler: { _, _ in
-          recorder.recordDelete()
-        }
-      )
-    )
-
-    store.workspaceURL = workspaceURL
-    store.loadWorkspace()
-
-    await waitFor {
-      store.snapshot.sessions.first?.id == "session-delete"
-    }
-
-    let staleSession = WorkspaceSessionListItem(
-      id: "session-delete",
-      personaId: "persona-a",
-      directiveId: "directive-a",
-      fileURL: staleSessionFileURL,
-      sourceScope: .project
-    )
-    store.requestSessionDeletion(staleSession)
-    let presentation = try #require(store.pendingSessionDeletion)
-    store.confirmSessionDeletion(presentation) { _ in
-      Issue.record("A stale session file must not report a deletion.")
-    }
-
-    await waitFor {
-      store.sessionActionErrorMessage != nil
-    }
-    #expect(store.sessionActionErrorMessage?.contains("no longer available") == true)
-    #expect(recorder.deleteCount == 0)
   }
 
   @Test
@@ -1196,24 +1059,13 @@ struct WorkspaceStoreSessionActionsTests {
 
 private final class SessionMutationRecorder: Sendable {
   private struct State: Sendable {
-    var deleteCount = 0
     var saveCount = 0
   }
 
   private let state = Mutex(State())
 
-  var deleteCount: Int {
-    state.withLock { $0.deleteCount }
-  }
-
   var saveCount: Int {
     state.withLock { $0.saveCount }
-  }
-
-  func recordDelete() {
-    state.withLock { state in
-      state.deleteCount += 1
-    }
   }
 
   func recordSave() {

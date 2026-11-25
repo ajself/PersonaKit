@@ -20,6 +20,7 @@ public final class WorkspaceStore {
         loadFeatureModel.stopWatching()
         libraryFeatureModel.resetState()
         sessionEditorFeatureModel.reset()
+        removalFeatureModel.reset()
         sessionFeatureModel.clearPreview()
         sessionFeatureModel.clearPreviewActionMessage()
         sessionFeatureModel.clearMap()
@@ -41,6 +42,7 @@ public final class WorkspaceStore {
       loadFeatureModel.stopWatching()
       libraryFeatureModel.resetState()
       sessionEditorFeatureModel.reset()
+      removalFeatureModel.reset()
       sessionFeatureModel.clearPreviewActionMessage()
       sessionFeatureModel.clearDraftMap()
     }
@@ -162,10 +164,6 @@ public final class WorkspaceStore {
     sessionEditorFeatureModel.editorPresentation
   }
 
-  var pendingSessionDeletion: SessionDeletionPresentation? {
-    sessionEditorFeatureModel.pendingDeletion
-  }
-
   var isLoadingSessionDraft: Bool {
     sessionEditorFeatureModel.isLoadingDraft
   }
@@ -178,6 +176,7 @@ public final class WorkspaceStore {
   let systemFeatureModel: WorkspaceSystemFeatureModel
   let libraryFeatureModel: WorkspaceLibraryFeatureModel
   let sessionEditorFeatureModel: WorkspaceSessionEditorFeatureModel
+  let removalFeatureModel: WorkspaceRemovalFeatureModel
   let sessionFeatureModel: WorkspaceSessionFeatureModel
   let validationFeatureModel: WorkspaceValidationFeatureModel
   var recentWorkspacesFeatureModel: StudioRecentWorkspacesFeatureModel
@@ -235,6 +234,8 @@ public final class WorkspaceStore {
     pasteboardWriter: any PasteboardWriting = PasteboardClient(),
     fileRevealer: any FileRevealing = FileRevealerClient(),
     globalScopeProvider: WorkspaceGlobalScopeProvider? = nil,
+    remover: any WorkspaceRemoving = WorkspaceRemover(),
+    removalLibraryLoader: (any WorkspaceRemovalLibraryLoading)? = nil,
     fileEventSource: (any WorkspaceFileEventStreaming)?,
     liveReloadClock: any Clock<Duration>
   ) {
@@ -261,7 +262,11 @@ public final class WorkspaceStore {
       libraryEntityManager: resolvedLibraryEntityManager,
       sessionPreviewManager: resolvedSessionPreviewManager,
       sessionMapBuilder: resolvedSessionMapBuilder,
-      workspaceRelationshipMapBuilder: resolvedWorkspaceRelationshipMapBuilder
+      workspaceRelationshipMapBuilder: resolvedWorkspaceRelationshipMapBuilder,
+      remover: remover,
+      removalLibraryLoader: removalLibraryLoader
+        ?? globalScopeProvider.map { WorkspaceRemovalLibraryLoader(globalScopeProvider: $0) }
+        ?? WorkspaceRemovalLibraryLoader()
     )
     self.loadFeatureModel = WorkspaceLoadFeatureModel(
       operationRunner: operationRunner,
@@ -277,6 +282,7 @@ public final class WorkspaceStore {
     self.sessionEditorFeatureModel = WorkspaceSessionEditorFeatureModel(
       operationRunner: operationRunner
     )
+    self.removalFeatureModel = WorkspaceRemovalFeatureModel(operationRunner: operationRunner)
     self.sessionFeatureModel = WorkspaceSessionFeatureModel(
       operationRunner: operationRunner,
       previewExportDestinationPicker: previewExportDestinationPicker,

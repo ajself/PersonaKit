@@ -488,29 +488,6 @@ struct WorkspaceStoreReloadOwnershipTests {
     #expect(previewCount.count == 2)
   }
 
-  @Test
-  func confirmingDeletionReportsTheDeletedSession() async {
-    let store = makeSessionStore { _ in "preview" }
-    var deletedSessionIDs: [String] = []
-
-    store.workspaceURL = workspaceURL
-    store.loadWorkspace()
-    await waitFor { store.snapshot.sessions.count == 2 }
-
-    store.requestSessionDeletion(store.snapshot.sessions[0])
-    let presentation = store.pendingSessionDeletion
-
-    #expect(presentation?.session.id == "session-a")
-
-    if let presentation {
-      store.confirmSessionDeletion(presentation) { deletedSessionIDs.append($0) }
-    }
-
-    await waitFor { deletedSessionIDs == ["session-a"] }
-    #expect(store.pendingSessionDeletion == nil)
-    #expect(store.sessionActionErrorMessage == nil)
-  }
-
   // MARK: Session editor
 
   @Test

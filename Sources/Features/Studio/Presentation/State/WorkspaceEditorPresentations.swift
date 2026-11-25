@@ -64,18 +64,3 @@ struct SessionEditorPresentation: Equatable, Identifiable, Sendable {
     .joined(separator: "::")
   }
 }
-
-/// Pending session deletion awaiting confirmation.
-struct SessionDeletionPresentation: Equatable, Identifiable, Sendable {
-  let session: WorkspaceSessionListItem
-  let workspaceURL: URL
-
-  var id: String {
-    [
-      workspaceURL.path(),
-      session.id,
-      session.fileURL.standardizedFileURL.path(),
-    ]
-    .joined(separator: "::")
-  }
-}

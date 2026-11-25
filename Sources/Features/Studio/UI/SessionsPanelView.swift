@@ -35,39 +35,52 @@ struct SessionsPanelView: View {
       isLoadingSessionDraft: workspaceStore.isLoadingSessionDraft
     )
 
-    return HSplitView {
-      SessionsListTabView(
-        items: items,
-        snapshot: workspaceStore.snapshot,
-        searchText: $searchText,
-        selectedSessionID: $selectedSessionID,
-        sessionActionErrorMessage: workspaceStore.sessionActionErrorMessage,
-        actionState: listActionState,
-        onNewSession: {
-          workspaceStore.presentNewSessionEditor()
-        }
-      )
-      .frame(minWidth: Self.listPaneMinWidth, idealWidth: 250, maxWidth: .infinity)
+    // The banner sits above the split view rather than in a safe-area inset, which an HSplitView doesn't honor.
+    return VStack(spacing: 0) {
+      if let undo = workspaceStore.removalUndo {
+        StudioRemovalUndoBannerView(
+          state: undo,
+          onUndo: { workspaceStore.undoLastRemoval() },
+          onDismiss: { workspaceStore.dismissRemovalUndo() }
+        )
 
-      VStack(spacing: 0) {
-        if let selectedSession {
-          detailHeader(
-            selectedSession: selectedSession,
-            actionState: listActionState
-          )
-
-          Divider()
-
-          detailContent(selectedSession: selectedSession)
-        } else {
-          detailEmptyState
-        }
+        Divider()
       }
-      .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+      HSplitView {
+        SessionsListTabView(
+          items: items,
+          snapshot: workspaceStore.snapshot,
+          searchText: $searchText,
+          selectedSessionID: $selectedSessionID,
+          sessionActionErrorMessage: workspaceStore.sessionActionErrorMessage,
+          actionState: listActionState,
+          onNewSession: {
+            workspaceStore.presentNewSessionEditor()
+          }
+        )
+        .frame(minWidth: Self.listPaneMinWidth, idealWidth: 250, maxWidth: .infinity)
+
+        VStack(spacing: 0) {
+          if let selectedSession {
+            detailHeader(
+              selectedSession: selectedSession,
+              actionState: listActionState
+            )
+
+            Divider()
+
+            detailContent(selectedSession: selectedSession)
+          } else {
+            detailEmptyState
+          }
+        }
+        .frame(minWidth: 0, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      }
+      // An HSplitView behaves as if its minimum width is its current width; beside the inspector that
+      // ratchets the window wider on every section switch, so pin the minimum to the list pane's.
+      .frame(minWidth: Self.listPaneMinWidth, maxWidth: .infinity, maxHeight: .infinity)
     }
-    // An HSplitView behaves as if its minimum width is its current width; beside the inspector that
-    // ratchets the window wider on every section switch, so pin the minimum to the list pane's.
-    .frame(minWidth: Self.listPaneMinWidth, maxWidth: .infinity, maxHeight: .infinity)
     .inspector(isPresented: $isInspectorPresented) {
       StudioContextInspectorView(
         primaryTitle: "Info",
@@ -155,41 +168,33 @@ struct SessionsPanelView: View {
         },
       )
     }
-    .alert(
-      Text(deletionConfirmationTitle),
-      isPresented: Binding(
+    .sheet(
+      item: Binding(
         get: {
-          workspaceStore.pendingSessionDeletion != nil
+          workspaceStore.removalSheet
         },
-        set: { isPresented in
-          if !isPresented {
-            workspaceStore.cancelSessionDeletion()
+        set: { state in
+          if state == nil {
+            workspaceStore.cancelRemoval()
           }
         }
-      ),
-      presenting: workspaceStore.pendingSessionDeletion
-    ) { presentation in
-      Button("Move to Trash", role: .destructive) {
-        workspaceStore.confirmSessionDeletion(presentation) { deletedSessionID in
-          // Clearing (rather than leaving a stale id) lets the reload select the first session.
-          if selectedSessionID == deletedSessionID {
-            selectedSessionID = nil
+      )
+    ) { state in
+      StudioRemovalSheetView(
+        state: state,
+        onToggleRow: { workspaceStore.toggleRemovalRow($0) },
+        onSetCleanup: { workspaceStore.setRemovalCleanup($0) },
+        onCancel: { workspaceStore.cancelRemoval() },
+        onApply: {
+          workspaceStore.applyRemoval { removed in
+            // Clearing (rather than leaving a stale id) lets the reload select the first session.
+            if let selectedSessionID, removed.contains(ReferenceNode(type: .session, id: selectedSessionID)) {
+              self.selectedSessionID = nil
+            }
           }
         }
-      }
-
-      Button("Cancel", role: .cancel) {
-        workspaceStore.cancelSessionDeletion()
-      }
+      )
     }
-  }
-
-  private var deletionConfirmationTitle: String {
-    guard let session = workspaceStore.pendingSessionDeletion?.session else {
-      return ""
-    }
-
-    return "Move session \"\(session.id)\" to the Trash?"
   }
 
   private var detailModeBinding: Binding<SessionsDetailMode> {
@@ -437,7 +442,7 @@ struct SessionsPanelView: View {
           systemImage: "trash",
           isEnabled: actionState.canDelete,
           action: {
-            workspaceStore.requestSessionDeletion(selectedSession)
+            workspaceStore.presentSessionRemoval(selectedSession)
           }
         )
       )

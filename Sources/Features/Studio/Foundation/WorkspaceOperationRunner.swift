@@ -11,6 +11,8 @@ package actor WorkspaceOperationRunner {
   private let sessionPreviewManager: any WorkspaceSessionPreviewManaging
   private let sessionMapBuilder: any WorkspaceSessionMapBuilding
   private let workspaceRelationshipMapBuilder: any WorkspaceRelationshipMapBuilding
+  private let remover: any WorkspaceRemoving
+  private let removalLibraryLoader: any WorkspaceRemovalLibraryLoading
 
   package init(
     snapshotBuilder: any WorkspaceSnapshotBuilding,
@@ -19,7 +21,9 @@ package actor WorkspaceOperationRunner {
     libraryEntityManager: any WorkspaceLibraryEntityManaging,
     sessionPreviewManager: any WorkspaceSessionPreviewManaging,
     sessionMapBuilder: any WorkspaceSessionMapBuilding,
-    workspaceRelationshipMapBuilder: any WorkspaceRelationshipMapBuilding
+    workspaceRelationshipMapBuilder: any WorkspaceRelationshipMapBuilding,
+    remover: any WorkspaceRemoving = WorkspaceRemover(),
+    removalLibraryLoader: any WorkspaceRemovalLibraryLoading = WorkspaceRemovalLibraryLoader()
   ) {
     self.snapshotBuilder = snapshotBuilder
     self.workspaceValidator = workspaceValidator
@@ -28,6 +32,8 @@ package actor WorkspaceOperationRunner {
     self.sessionPreviewManager = sessionPreviewManager
     self.sessionMapBuilder = sessionMapBuilder
     self.workspaceRelationshipMapBuilder = workspaceRelationshipMapBuilder
+    self.remover = remover
+    self.removalLibraryLoader = removalLibraryLoader
   }
 
   package func loadSnapshot(workspaceURL: URL) throws -> WorkspaceSnapshot {
@@ -57,16 +63,6 @@ package actor WorkspaceOperationRunner {
       validPersonaIDs: validPersonaIDs,
       validDirectiveIDs: validDirectiveIDs,
       validKitIDs: validKitIDs
-    )
-  }
-
-  package func deleteSession(
-    workspaceURL: URL,
-    sessionID: String
-  ) throws {
-    try sessionManager.deleteSession(
-      workspaceURL: workspaceURL,
-      sessionID: sessionID
     )
   }
 
@@ -150,5 +146,33 @@ package actor WorkspaceOperationRunner {
 
   package func loadWorkspaceRelationshipMap(workspaceURL: URL) throws -> WorkspaceSessionMap {
     try workspaceRelationshipMapBuilder.build(workspaceURL: workspaceURL)
+  }
+
+  package func loadRemovalLibrary(workspaceURL: URL) throws -> WorkspaceRemovalLibrary {
+    try removalLibraryLoader.load(workspaceURL: workspaceURL)
+  }
+
+  package func removalFingerprint(of plan: RemovalPlan, scopes: ScopeSet) throws -> String {
+    try remover.fingerprint(of: plan, scopes: scopes)
+  }
+
+  /// Applies `request` against a library loaded fresh for this call, never a cached one.
+  package func applyRemoval(
+    _ request: RemovalRequest,
+    reviewedPlan: RemovalPlan,
+    expectedFingerprint: String,
+    workspaceURL: URL
+  ) throws -> RemovalReceipt {
+    let library = try removalLibraryLoader.load(workspaceURL: workspaceURL)
+    return try remover.apply(
+      request,
+      reviewedPlan: reviewedPlan,
+      library: library,
+      expectedFingerprint: expectedFingerprint
+    )
+  }
+
+  package func restoreRemoval(_ receipt: RemovalReceipt) throws {
+    try remover.restore(receipt)
   }
 }
