@@ -123,45 +123,70 @@ public struct SessionExporter {
     }
 
     let registry = try Registry.load(scopes: scopes, fileManager: fileManager)
-    let definition = SessionDefinition(
-      personaId: personaId,
-      directiveId: directiveId,
-      kitOverrides: kitOverrides.isEmpty ? nil : kitOverrides
-    )
-    let session: ResolvedSession
 
     do {
-      session = try Resolver.resolve(
-        definition: definition,
+      let markdown = try export(
         registry: registry,
         scopes: scopes,
+        personaId: personaId,
+        directiveId: directiveId,
+        kitOverrides: kitOverrides,
+        sessionId: sessionId,
+        targetPaths: targetPaths,
+        skillTags: skillTags,
         fileManager: fileManager
       )
+      return SessionExport(markdown: markdown, validation: validation)
     } catch let error as ResolverResolutionError {
       throw ExportError.resolutionFailed(error, validation: validation)
-    }
-
-    let triggerInput = SkillTriggerSelectionInput(
-      targetPaths: targetPaths,
-      skillTags: skillTags
-    )
-    let matchedGroundingSkills = GroundingSkillSupport.resolveMatches(
-      availableGroundingSkills: session.availableGroundingSkills,
-      input: triggerInput
-    )
-    let expandedGroundingSkills: [ExpandedGroundingSkillDocument]
-
-    do {
-      expandedGroundingSkills = try GroundingSkillSupport.loadExpandedDocuments(
-        matches: matchedGroundingSkills,
-        scopes: scopes,
-        fileManager: fileManager
-      )
     } catch let error as GroundingSkillResolutionError {
       throw ExportError.readFailed(error.message, validation: validation)
     }
+  }
 
-    let markdown = renderSession(
+  /// Exports a session from an in-memory registry, without validation.
+  ///
+  /// Validation reads entity files, so this entry point serves a registry with no files behind it, such as a
+  /// removal plan's post-state. Its only file access is the body of each grounding skill the trigger input
+  /// matches: `scopes` and `fileManager` locate it, and it is read from disk.
+  ///
+  /// - Returns: Deterministic Markdown session output, identical to the validated entry points' for the same
+  ///   library.
+  /// - Throws: ``ResolverResolutionError`` when the session doesn't resolve, or
+  ///   ``GroundingSkillResolutionError`` when a matched grounding-skill body can't be read.
+  public static func export(
+    registry: Registry,
+    scopes: ScopeSet,
+    personaId: String,
+    directiveId: String,
+    kitOverrides: [String],
+    sessionId: String? = nil,
+    targetPaths: [String] = [],
+    skillTags: [String] = [],
+    fileManager: FileManager = .default
+  ) throws -> String {
+    let session = try Resolver.resolve(
+      definition: SessionDefinition(
+        personaId: personaId,
+        directiveId: directiveId,
+        kitOverrides: kitOverrides.isEmpty ? nil : kitOverrides
+      ),
+      registry: registry,
+      scopes: scopes,
+      fileManager: fileManager
+    )
+
+    let matchedGroundingSkills = GroundingSkillSupport.resolveMatches(
+      availableGroundingSkills: session.availableGroundingSkills,
+      input: SkillTriggerSelectionInput(targetPaths: targetPaths, skillTags: skillTags)
+    )
+    let expandedGroundingSkills = try GroundingSkillSupport.loadExpandedDocuments(
+      matches: matchedGroundingSkills,
+      scopes: scopes,
+      fileManager: fileManager
+    )
+
+    return renderSession(
       persona: session.persona,
       directive: session.directive,
       kits: session.kits.sorted { $0.id < $1.id },
@@ -171,8 +196,6 @@ public struct SessionExporter {
       skillAuthorization: session.skillAuthorization,
       sessionId: sessionId
     )
-
-    return SessionExport(markdown: markdown, validation: validation)
   }
 
   /// Renders resolved session components into the canonical Markdown export format.

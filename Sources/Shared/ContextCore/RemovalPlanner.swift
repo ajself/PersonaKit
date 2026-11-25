@@ -346,8 +346,8 @@ private struct RemovalPlanning {
   /// Resolves each affected session before and after the plan with the contract resolver's own skill routing
   /// and authorization, and stops on any required skill it gains as unauthorized.
   ///
-  /// The post-state applies the unlinks and the removals, except items a blocker still holds and whatever the
-  /// walk removed only through them: those can't go, so a kept item that still lists them still resolves them.
+  /// The post-state is ``RemovalPostState``: the unlinks and removals applied, except items a blocker still holds
+  /// and the removed items those reference.
   private mutating func findHardStops(
     affectedSessions: [RemovalAffectedSession],
     unlinks: Set<ReferenceEdge>,
@@ -355,24 +355,21 @@ private struct RemovalPlanning {
   ) -> [RemovalHardStop] {
     guard !affectedSessions.isEmpty else { return [] }
 
-    // A blocked item stays, and so does everything the walk removed only through it.
-    var held = Set(blockers.map(\.node))
-    for node in removed.keys.sorted() where !held.contains(node) {
-      if (incoming[node] ?? []).contains(where: { held.contains($0.from) }) {
-        held.insert(node)
-      }
-    }
-    let gone = Set(removed.keys).subtracting(held)
-    let postRegistry = Self.postRegistry(registry, removing: gone, unlinking: unlinks)
+    let postState = RemovalPostState(
+      registry: registry,
+      sessions: sessionsById.values.sorted { $0.id < $1.id },
+      removed: Set(removed.keys),
+      blocked: Set(blockers.map(\.node)),
+      unlinks: unlinks
+    )
+    let postSessionsById = Dictionary(uniqueKeysWithValues: postState.sessions.map { ($0.id, $0) })
     let scopes = ScopeSet(projectScopeURL: nil, globalScopeURL: nil)
 
     var hardStops: [RemovalHardStop] = []
     for affected in affectedSessions {
-      guard let session = sessionsById[affected.session.id] else { continue }
-      let unlinkedKits = Set(
-        unlinks.filter { $0.from == affected.session && $0.field == "kitOverrides" }.map(\.to.id)
-      )
-      let postOverrides = session.kitOverrides.map { $0.filter { !unlinkedKits.contains($0) } }
+      guard let session = sessionsById[affected.session.id],
+        let postSession = postSessionsById[affected.session.id]
+      else { continue }
 
       let before = try? SessionContractResolver.resolve(
         definition: SessionContractDefinition(
@@ -388,10 +385,10 @@ private struct RemovalPlanning {
         definition: SessionContractDefinition(
           personaId: session.personaId,
           directiveId: session.directiveId,
-          kitOverrides: postOverrides
+          kitOverrides: postSession.kitOverrides
         ),
         sessionId: session.id,
-        registry: postRegistry,
+        registry: postState.registry,
         scopes: scopes
       )
 
@@ -411,54 +408,6 @@ private struct RemovalPlanning {
       }
     }
     return hardStops
-  }
-
-  private static func postRegistry(
-    _ registry: Registry,
-    removing gone: Set<ReferenceNode>,
-    unlinking unlinks: Set<ReferenceEdge>
-  ) -> Registry {
-    func isGone(_ type: ReferenceEntityType, _ id: String) -> Bool {
-      gone.contains(ReferenceNode(type: type, id: id))
-    }
-    func remaining(_ ids: [String], from type: ReferenceEntityType, _ id: String, _ field: String) -> [String] {
-      let from = ReferenceNode(type: type, id: id)
-      return ids.filter { target in
-        !unlinks.contains { $0.from == from && $0.field == field && $0.to.id == target }
-      }
-    }
-
-    var personas: [String: Persona] = [:]
-    for var persona in registry.personas where !isGone(.persona, persona.id) {
-      persona.defaultKitIds = remaining(persona.defaultKitIds, from: .persona, persona.id, "defaultKitIds")
-      persona.allowedSkillIds = remaining(persona.allowedSkillIds, from: .persona, persona.id, "allowedSkillIds")
-      persona.forbiddenSkillIds = remaining(persona.forbiddenSkillIds, from: .persona, persona.id, "forbiddenSkillIds")
-      personas[persona.id] = persona
-    }
-
-    var kits: [String: Kit] = [:]
-    for var kit in registry.kits where !isGone(.kit, kit.id) {
-      kit.skillIds = kit.skillIds.map { remaining($0, from: .kit, kit.id, "skillIds") }
-      kits[kit.id] = kit
-    }
-
-    var directives: [String: Directive] = [:]
-    for var directive in registry.directives where !isGone(.directive, directive.id) {
-      directive.requiresSkillIds = remaining(
-        directive.requiresSkillIds,
-        from: .directive,
-        directive.id,
-        "requiresSkillIds"
-      )
-      directives[directive.id] = directive
-    }
-
-    var skills: [String: Skill] = [:]
-    for skill in registry.skills where !isGone(.skill, skill.id) {
-      skills[skill.id] = skill
-    }
-
-    return Registry(personasById: personas, kitsById: kits, directivesById: directives, skillsById: skills)
   }
 
   // MARK: - Provenance, scope, warnings, dependencies
