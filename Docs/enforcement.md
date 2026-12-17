@@ -147,7 +147,15 @@ the new hook.
 ### OpenCode
 
 OpenCode enforcement needs the PersonaKit OpenCode plugin at the same version as
-the CLI. Install it from a checkout of the matching release tag:
+the CLI. `PersonaKit.pkg` ships it with an install script; run it as yourself,
+not with `sudo`:
+
+```bash
+/usr/local/share/personakit/opencode/install.sh
+```
+
+From a source build, run the same script through `make` from a checkout of the
+matching release tag:
 
 ```bash
 git clone https://github.com/ajself/PersonaKit.git
@@ -156,11 +164,11 @@ git checkout "v$(personakit --version)"
 make opencode-install
 ```
 
-`make opencode-install` copies the plugin to
+Either one copies the plugin to
 `${XDG_CACHE_HOME:-~/.cache}/opencode/personakit/plugin` and registers it for
 every project on the machine with `opencode plugin -g --force`, so its chip,
 sidebar, and `/pk` commands appear in every OpenCode project. Run it again
-after you upgrade the CLI. A project-root `tui.json` with
+after you upgrade PersonaKit. A project-root `tui.json` with
 `{ "plugin_enabled": { "opencode-personakit": false } }` hides that UI in one
 project; enforcement still applies there, because the server plugin is listed in
 the global `opencode.json`.

@@ -46,7 +46,8 @@ the authored content, inspects the resolved contract, and exports handoff contex
 
 The simplest install is the signed, notarized `PersonaKit.pkg` from
 [GitHub Releases](https://github.com/ajself/PersonaKit/releases/latest). It installs PersonaKit Studio in
-`/Applications` and the `personakit` CLI in `/usr/local/bin`, and needs macOS 26.2 or later. The
+`/Applications`, the `personakit` CLI in `/usr/local/bin`, and the OpenCode plugin with its install script in
+`/usr/local/share/personakit`. It needs macOS 26.2 or later. The
 [Install page](https://ajself.github.io/PersonaKit/install/) covers it and the source build.
 
 To build the CLI from source instead, you need macOS 26 or later and the Swift 6.2 toolchain. The Makefile is the repo
@@ -253,8 +254,9 @@ from it. `/pk` opens the contract and the Library, and `/pk-use` lists the libra
 request for the one you pick. Its TUI runs the same three commands, only on your action, and the plugin never submits
 a prompt or writes a file. Unlike the mod, its server half is the enforcement hook: after
 `personakit enforce install --host opencode --session <id>` and an OpenCode restart, it runs `personakit hook-check`
-on every tool call except OpenCode's read-only built-ins. Install the plugin with `make opencode-install` from a
-checkout of the release tag that matches your CLI; see
+on every tool call except OpenCode's read-only built-ins. Install the plugin with
+`/usr/local/share/personakit/opencode/install.sh`, which `PersonaKit.pkg` installs, or with `make opencode-install`
+from a checkout of the release tag that matches your CLI; see
 [Integrations/OpenCode/README.md](./Integrations/OpenCode/README.md) for the steps and what it covers.
 
 [Docs/mcp.md](./Docs/mcp.md) has setup notes for project-scoped Claude Code, OpenCode, Codex, GitHub Copilot CLI, and
@@ -298,8 +300,9 @@ personakit enforce install --session <id>
 ```
 
 For Claude Code this writes `.claude/personakit/<id>.checks.json` and a `PreToolUse` hook in `.claude/settings.json`
-that runs `personakit hook-check` on every tool call. For OpenCode, install the plugin with `make opencode-install`
-first, then add `--host opencode`; that writes only `.opencode/personakit/<id>.checks.json`. Add `--dry-run` to see
+that runs `personakit hook-check` on every tool call. For OpenCode, install the plugin first with
+`/usr/local/share/personakit/opencode/install.sh` (from `PersonaKit.pkg`) or `make opencode-install` (from a
+checkout), then add `--host opencode`; that writes only `.opencode/personakit/<id>.checks.json`. Add `--dry-run` to see
 the files before they are written. Claude Code picks up the hook within a few seconds; restart OpenCode so the plugin
 loads the manifest. `personakit enforce uninstall` removes what install wrote.
 

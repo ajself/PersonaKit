@@ -153,7 +153,13 @@ struct OpenCodeEnforcementTests {
     // A malformed call is an internal fail-closed denial: it names the fix and still ends with the instruction.
     let malformed = evaluate(call("bash", directory: "relative"), forbiddenCapabilities: ["run-commands"])
     #expect(malformed.isDenied)
-    #expect(malformed.reason?.contains("To fix it, the user can reinstall the plugin") == true)
+    #expect(
+      malformed.reason?.contains(
+        "To fix it, the user can reinstall the plugin with `/usr/local/share/personakit/opencode/install.sh`, which "
+          + "PersonaKit.pkg installs, or `make opencode-install` from a PersonaKit checkout of the release that "
+          + "matches personakit, then restart OpenCode."
+      ) == true
+    )
     #expect(malformed.reason?.hasSuffix(instruction) == true)
   }
 

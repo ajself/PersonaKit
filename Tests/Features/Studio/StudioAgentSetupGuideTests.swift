@@ -18,6 +18,7 @@ struct StudioAgentSetupGuideTests {
     #expect(commands["cli-releases"] == "https://github.com/ajself/PersonaKit/releases/latest")
     #expect(commands["mcp-claude"] == #"claude mcp add personakit --scope user -- "$(which personakit)" mcp"#)
     #expect(commands["mcp-opencode"]?.contains(#""command": ["/usr/local/bin/personakit", "mcp"]"#) == true)
+    #expect(commands["opencode-plugin-install-pkg"] == "/usr/local/share/personakit/opencode/install.sh")
     #expect(commands["opencode-plugin-install"] == "make opencode-install")
     #expect(commands["enforce-claude"] == "personakit enforce install --session <id>")
     #expect(commands["enforce-opencode"] == "personakit enforce install --host opencode --session <id>")

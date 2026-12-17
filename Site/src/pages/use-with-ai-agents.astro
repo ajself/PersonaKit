@@ -83,7 +83,7 @@ role, rules, allowed capabilities, forbidden actions, and stop points.`;
 
   <p>To see it work, run <code>personakit init .personakit</code> in a scratch folder and add <code>"forbiddenCapabilities": ["edit-files", "run-commands"]</code> to <code>.personakit/Packs/personas/solo-developer.persona.json</code>, then run <code>personakit enforce install --session solo-dev</code> in that folder. The starter persona forbids no capabilities, so install has nothing to write until you add that field. Your agent's file edits and shell commands in that folder are then denied.</p>
 
-  <p>For Claude Code this writes <code>.claude/personakit/&lt;id&gt;.checks.json</code> and a <code>PreToolUse</code> hook in <code>.claude/settings.json</code>. For OpenCode, install the PersonaKit plugin with <code>make opencode-install</code> from a checkout of the release tag that matches your CLI, then add <code>--host opencode</code>; that writes only <code>.opencode/personakit/&lt;id&gt;.checks.json</code>. Add <code>--dry-run</code> to review the files first. Claude Code picks up the hook within a few seconds; restart OpenCode so the plugin loads the manifest. Run <code>personakit enforce uninstall</code> to remove what install wrote.</p>
+  <p>For Claude Code this writes <code>.claude/personakit/&lt;id&gt;.checks.json</code> and a <code>PreToolUse</code> hook in <code>.claude/settings.json</code>. For OpenCode, install the PersonaKit plugin with <code>/usr/local/share/personakit/opencode/install.sh</code>, which <code>PersonaKit.pkg</code> installs, or with <code>make opencode-install</code> from a checkout of the release tag that matches your CLI, then add <code>--host opencode</code>; that writes only <code>.opencode/personakit/&lt;id&gt;.checks.json</code>. Add <code>--dry-run</code> to review the files first. Claude Code picks up the hook within a few seconds; restart OpenCode so the plugin loads the manifest. Run <code>personakit enforce uninstall</code> to remove what install wrote.</p>
 
   <Callout>
     <p>Enforcement is a backstop, not a sandbox. Shell tools are judged by name only, so a contract that allows running commands cannot stop a shell command from editing files or reaching the network. The contract stays authoritative: a call that is not denied still has to follow it, and a denied call means the agent stops and tells you what it needs.</p>
@@ -98,7 +98,7 @@ role, rules, allowed capabilities, forbidden actions, and stop points.`;
 
   <Code code={modInstallCommand} lang="text" theme="github-dark" />
 
-  <p>Run that at a Claude Code prompt to install the mod. For OpenCode, <code>make opencode-install</code> from step 4 installs the plugin, which also carries the enforcement hook. Both read what the agent resolves through the MCP server or the CLI, so register the server from step 1 first.</p>
+  <p>Run that at a Claude Code prompt to install the mod. For OpenCode, the plugin install from step 4 installs the plugin, which also carries the enforcement hook. Both read what the agent resolves through the MCP server or the CLI, so register the server from step 1 first.</p>
 
   <p><a class="button-link" href={claudeCodeModHref}>Read about the Claude Code mod</a> <a class="button-link" href={openCodePluginHref}>Read about the OpenCode plugin</a></p>
 

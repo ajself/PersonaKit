@@ -9,7 +9,14 @@ on OpenCode 1.19.5.
 
 ## Install
 
-The plugin installs from a PersonaKit checkout, at the release tag that matches your `personakit` CLI:
+`PersonaKit.pkg` ships the plugin with an install script. Run it as yourself, not with `sudo`:
+
+```bash
+/usr/local/share/personakit/opencode/install.sh
+```
+
+From a source build, run the same script through `make`, from a PersonaKit checkout at the release tag that matches
+your `personakit` CLI:
 
 ```bash
 git clone https://github.com/ajself/PersonaKit.git
@@ -18,12 +25,16 @@ git checkout "v$(personakit --version)"
 make opencode-install
 ```
 
-`make opencode-install` copies the plugin to `${XDG_CACHE_HOME:-~/.cache}/opencode/personakit/plugin` and registers it
-for every project on the machine with `opencode plugin -g --force file://<that folder>`, which adds the entry to both
-OpenCode's server config (`opencode.json`) and its TUI config (`tui.json`). The `personakit` CLI never writes either
-file. The plugin lives in OpenCode's cache, which enforcement protects from the agent's edits. Run the install again
-after you upgrade the CLI: `personakit enforce install --host opencode` refuses a plugin whose version differs from
-the CLI's. Restart OpenCode to load the plugin.
+Either one copies the plugin to `${XDG_CACHE_HOME:-~/.cache}/opencode/personakit/plugin` and registers it for every
+project on the machine with `opencode plugin -g --force file://<that folder>`, which adds the entry to both OpenCode's
+server config (`opencode.json`) and its TUI config (`tui.json`). The `personakit` CLI never writes either file. The
+plugin lives in OpenCode's cache, which enforcement protects from the agent's edits. Run the install again after you
+upgrade PersonaKit: `personakit enforce install --host opencode` refuses a plugin whose version differs from the
+CLI's. Restart OpenCode to load the plugin.
+
+The first launch after you register the plugin can take a while: before it draws the screen, OpenCode npm-installs
+`@opencode-ai/plugin` into its config folder, as it does for any `file://` plugin. Behind a proxy that stalls npm, the
+screen stays blank until that install finishes, so make sure npm can reach its registry first.
 
 The registration is machine-wide, so the chip, the sidebar, and the `/pk` commands appear in every OpenCode project.
 In exchange, `personakit enforce install` only writes a manifest in the project it enforces. To hide the plugin's UI,
@@ -67,7 +78,7 @@ The enforcement segment reads:
 - `enforced` only when a manifest exists, the resolved OpenCode config lists the server plugin, the manifest is the one
   OpenCode loaded at startup, and it belongs to the contract resolved in the session.
 - `advisory` when the project has no manifest.
-- `⚠ manifest present · plugin not loaded` when no config lists the plugin `make opencode-install` registered, so
+- `⚠ manifest present · plugin not loaded` when no config lists the plugin the install script registered, so
   nothing enforces the manifest.
 - `⚠ manifest changed · restart OpenCode` when the manifest was added, changed, or removed since OpenCode started. It
   also shows after you turn the plugin off and on or enable it mid-session, since the plugin can no longer confirm what
@@ -134,7 +145,7 @@ and never sends it. You review and send. If the box cannot take the text, a toas
 
 ## Options
 
-Options go in the plugin's entry as `[spec, options]`, with the spec exactly as `make opencode-install` wrote it. The
+Options go in the plugin's entry as `[spec, options]`, with the spec exactly as the install script wrote it. The
 server plugin reads its entry in the global `opencode.json` and the TUI reads its own in `tui.json`, so set
 `personakitPath` in both:
 

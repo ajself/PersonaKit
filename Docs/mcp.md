@@ -94,8 +94,9 @@ Set Up Agents sheet shows the same entry to copy; Studio writes nothing itself.
 The PersonaKit OpenCode plugin adds a status chip, a Library, and `/pk`
 commands. After `personakit enforce install --host opencode --session <id>`
 and an OpenCode restart, it is the hook that enforces the contract. Install the
-plugin with `make opencode-install` from a checkout of the release tag that
-matches your CLI;
+plugin with `/usr/local/share/personakit/opencode/install.sh`, which
+`PersonaKit.pkg` installs, or with `make opencode-install` from a checkout of the
+release tag that matches your CLI;
 [Integrations/OpenCode/README.md](../Integrations/OpenCode/README.md) has the
 steps. [Docs/enforcement.md](./enforcement.md) covers enforcement on OpenCode:
 what it blocks, how to install and remove it, and what it does not cover.

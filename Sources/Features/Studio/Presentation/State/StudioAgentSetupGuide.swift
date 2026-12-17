@@ -62,9 +62,16 @@ enum StudioAgentSetupGuide {
     StudioAgentSetupStep(
       id: "opencode-plugin",
       title: "Install the OpenCode plugin",
-      detail: "OpenCode only. Run this from a PersonaKit checkout at the release tag that matches this app.",
+      detail:
+        "OpenCode only. Run the script PersonaKit.pkg installs, or run make from a PersonaKit checkout at the "
+        + "release tag that matches this app.",
       commands: [
-        StudioAgentSetupCommand(id: "opencode-plugin-install", label: "Terminal", text: "make opencode-install")
+        StudioAgentSetupCommand(
+          id: "opencode-plugin-install-pkg",
+          label: "PersonaKit.pkg",
+          text: "/usr/local/share/personakit/opencode/install.sh"
+        ),
+        StudioAgentSetupCommand(id: "opencode-plugin-install", label: "Source checkout", text: "make opencode-install"),
       ]
     ),
     StudioAgentSetupStep(

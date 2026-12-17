@@ -105,6 +105,16 @@ public enum OpenCodeEnforcement {
     installedPluginDirectory(environment: environment).map { "file://" + $0 }
   }
 
+  /// Where PersonaKit.pkg installs the script that installs the plugin, the same script `make opencode-install` runs.
+  public static let packageInstallScriptPath = "/usr/local/share/personakit/opencode/install.sh"
+
+  /// Both ways to install the plugin, named in every message that asks for it, whichever way PersonaKit was installed:
+  /// the .pkg's script, or `make opencode-install` from a checkout of `release`.
+  public static func pluginInstallRoutes(checkoutOf release: String) -> String {
+    "`\(packageInstallScriptPath)`, which PersonaKit.pkg installs, or `make opencode-install` from a PersonaKit "
+      + "checkout of \(release)"
+  }
+
   /// Replaces every character OpenCode rejects in an MCP key segment with `_`.
   ///
   /// OpenCode applies `[^A-Za-z0-9_-]` per UTF-16 code unit, so an astral character becomes two
@@ -369,7 +379,8 @@ public enum OpenCodeHookCheckEvaluator {
         "Blocked by PersonaKit contract: tool call '\(OpenCodeEnforcement.strippingControlCharacters(call.tool))' "
           + "is malformed (the start directory, the worktree, or a path is empty or not absolute). "
           + "Denying by fail-closed policy. To fix it, the user can reinstall the plugin with "
-          + "`make opencode-install` from the PersonaKit release that matches personakit, then restart OpenCode. "
+          + OpenCodeEnforcement.pluginInstallRoutes(checkoutOf: "the release that matches personakit")
+          + ", then restart OpenCode. "
           + noWorkaroundInstruction
       )
     }

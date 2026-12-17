@@ -40,6 +40,7 @@ VERSION ?= $(shell sed -n 's/.*static let current = "\([^"]*\)".*/\1/p' "$(CLI_V
 PKG_VERSION ?= $(VERSION)
 APP_INSTALL_LOCATION ?= /Applications
 CLI_INSTALL_LOCATION ?= /usr/local/bin
+SHARE_INSTALL_LOCATION ?= /usr/local/share/personakit
 CLI_SUPPORT_BUNDLE_NAME ?= PersonaKit_ContextCore.bundle
 APP_SIGN_IDENTITY ?=
 INSTALLER_SIGN_IDENTITY ?=
@@ -66,6 +67,7 @@ MOD_DIR ?= Integrations/ClaudeCode
 OPENCODE_DIR ?= Integrations/OpenCode
 MOD_PLUGIN_JSON ?= $(MOD_DIR)/.claude-plugin/plugin.json
 OPENCODE_PACKAGE_JSON ?= $(OPENCODE_DIR)/package.json
+OPENCODE_INSTALL_STAGE ?= .build/opencode-install-stage
 
 -include $(RELEASE_LOCAL_CONFIG)
 
@@ -92,7 +94,7 @@ SWIFT_RUN ?= $(SWIFTPM_ENV) $(SWIFT) run $(SWIFTPM_FLAGS)
 SWIFT_TEST ?= $(SWIFTPM_ENV) $(SWIFT) test $(SWIFTPM_FLAGS) $(SWIFT_TEST_FLAGS)
 
 .PHONY: help studio-doctor clean build test format-check swiftpm-prepare \
-	core-validate-repo core-zip public-check mod-check opencode-check opencode-install \
+	core-validate-repo core-zip public-check mod-check opencode-check opencode-stage opencode-install \
 	cli-build cli-install cli-install-zsh-completion cli-test version-check version-bump \
 	studio-build studio-run studio-test studio-review \
 	studio-pkg-preflight studio-archive-release studio-export-release \
@@ -116,6 +118,7 @@ help:
 	@printf "  %-28s %s\n" "public-check" "Run public README and starter verification, plus mod-check when claude is installed."
 	@printf "  %-28s %s\n" "mod-check" "Validate and test the Claude Code mod in Integrations/ClaudeCode."
 	@printf "  %-28s %s\n" "opencode-check" "Typecheck, test, and dry-run pack the OpenCode plugin in Integrations/OpenCode."
+	@printf "  %-28s %s\n" "opencode-stage" "Stage the OpenCode plugin and its install script into PKG_STAGE_ROOT, as the .pkg ships them."
 	@printf "  %-28s %s\n" "opencode-install" "Install the OpenCode plugin from this checkout for every project on this machine."
 	@echo ""
 	@echo "CLI surface:"
@@ -366,42 +369,43 @@ opencode-check:
 	cd $(OPENCODE_DIR) && bun test
 	cd $(OPENCODE_DIR) && bun scripts/pack.ts > /dev/null
 
-# Copies the source files scripts/pack.ts stages, in the same repo layout, to
-# ${XDG_CACHE_HOME:-$HOME/.cache}/opencode/personakit/plugin, with package.json copied whole and its exports pointed
-# into that layout, then lists the directory in the global OpenCode config. No bun and no package install: OpenCode
-# supplies the plugin's runtime imports. The listed spec must stay exactly what `pluginListed`
-# (Integrations/OpenCode/src/tui/enforcement.ts) and `openCodeConfigListsPlugin` (Sources/Features/CLI/
-# CLIEnforceCommand.swift) accept, and what OpenCode stores after it re-encodes the spec as a file URL: so the cache
-# directory must be absolute, without `//`, `.` or `..` components, and use only characters a file URL keeps as is.
-opencode-install:
-	@command -v opencode >/dev/null 2>&1 || { echo "opencode-install: opencode is not on PATH. Install OpenCode, then run make opencode-install again."; exit 1; }; \
-	if [ -n "$$XDG_CACHE_HOME" ]; then cache_home="$$XDG_CACHE_HOME"; \
-	elif [ -n "$$HOME" ]; then cache_home="$$HOME/.cache"; \
-	else echo "opencode-install: neither XDG_CACHE_HOME nor HOME is set."; exit 1; fi; \
-	while case "$$cache_home" in */) true;; *) false;; esac; do cache_home="$${cache_home%/}"; done; \
-	case "$$cache_home" in \
-		/*) ;; \
-		*) echo "opencode-install: the cache directory '$$cache_home' is not an absolute path."; exit 1;; \
-	esac; \
-	case "$$cache_home" in \
-		*//*|*/./*|*/../*|*/.|*/..) echo "opencode-install: write the cache directory '$$cache_home' without '//', '.' or '..'."; exit 1;; \
-		*[!A-Za-z0-9/._+-]*) echo "opencode-install: the cache directory '$$cache_home' may hold only letters, digits and / . _ + -, so its file:// spec stays exact."; exit 1;; \
-	esac; \
-	dest="$$cache_home/opencode/personakit/plugin"; \
-	rm -rf "$$dest" || exit 1; \
-	mkdir -p "$$dest/$(OPENCODE_DIR)" "$$dest/$(MOD_DIR)/hooks" "$$dest/$(MOD_DIR)/types" && \
-	cp -R "$(OPENCODE_DIR)/src" "$$dest/$(OPENCODE_DIR)/src" && \
-	cp -R "$(MOD_DIR)/hooks/lib" "$$dest/$(MOD_DIR)/hooks/lib" && \
-	cp "$(MOD_DIR)/types/index.d.ts" "$$dest/$(MOD_DIR)/types/index.d.ts" && \
-	cp "$(OPENCODE_DIR)/README.md" "$$dest/README.md" && \
-	find "$$dest" -type f \( -name '*.test.ts' -o -name '*.test.tsx' \) -delete && \
-	sed 's#"\./src/#"./$(OPENCODE_DIR)/src/#' "$(OPENCODE_PACKAGE_JSON)" > "$$dest/package.json" || exit 1; \
+# Writes only $(PKG_STAGE_ROOT)$(SHARE_INSTALL_LOCATION): the OpenCode plugin in opencode/plugin, as
+# scripts/install.sh copies it to OpenCode's cache, and that script beside it in opencode/install.sh. The plugin is the
+# source files scripts/pack.ts stages, in the same repo layout and without tests, with package.json copied whole and its
+# exports pointed into that layout (Integrations/OpenCode/test/pack.test.ts checks both file sets match). studio-pkg-app
+# stages it into the .pkg; opencode-install stages it under .build and runs the script.
+opencode-stage:
+	@case "$(SHARE_INSTALL_LOCATION)" in \
+		*//*|*/./*|*/../*|*/.|*/..|*/) false;; \
+		/*[!/]*) true;; \
+		*) false;; \
+	esac || { echo "opencode-stage: SHARE_INSTALL_LOCATION must be an absolute folder below /, without '//', '.' or '..'." >&2; exit 1; }; \
+	[ -n "$(PKG_STAGE_ROOT)" ] && mkdir -p "$(PKG_STAGE_ROOT)" && stage_root="$$(cd "$(PKG_STAGE_ROOT)" && pwd -P)" && \
+		case "$$stage_root" in *[!/]*) true;; *) false;; esac || \
+		{ echo "opencode-stage: set PKG_STAGE_ROOT to a staging folder, not '$(PKG_STAGE_ROOT)'." >&2; exit 1; }; \
+	share="$$stage_root$(SHARE_INSTALL_LOCATION)"; \
+	plugin="$$share/opencode/plugin"; \
+	rm -rf "$$share" || exit 1; \
+	mkdir -p "$$plugin/$(OPENCODE_DIR)" "$$plugin/$(MOD_DIR)/hooks" "$$plugin/$(MOD_DIR)/types" && \
+	cp -R "$(OPENCODE_DIR)/src" "$$plugin/$(OPENCODE_DIR)/src" && \
+	cp -R "$(MOD_DIR)/hooks/lib" "$$plugin/$(MOD_DIR)/hooks/lib" && \
+	cp "$(MOD_DIR)/types/index.d.ts" "$$plugin/$(MOD_DIR)/types/index.d.ts" && \
+	cp "$(OPENCODE_DIR)/README.md" "$$plugin/README.md" && \
+	find "$$plugin" -type f \( -name '*.test.ts' -o -name '*.test.tsx' \) -delete && \
+	sed 's#"\./src/#"./$(OPENCODE_DIR)/src/#' "$(OPENCODE_PACKAGE_JSON)" > "$$plugin/package.json" && \
+	cp "$(OPENCODE_DIR)/scripts/install.sh" "$$share/opencode/install.sh" || exit 1; \
 	for entry in server.ts tui.tsx; do \
-		[ -f "$$dest/$(OPENCODE_DIR)/src/$$entry" ] && grep -q "\"./$(OPENCODE_DIR)/src/$$entry\"" "$$dest/package.json" || \
-			{ echo "opencode-install: entrypoint $(OPENCODE_DIR)/src/$$entry is missing from $$dest."; exit 1; }; \
+		[ -f "$$plugin/$(OPENCODE_DIR)/src/$$entry" ] && grep -q "\"./$(OPENCODE_DIR)/src/$$entry\"" "$$plugin/package.json" || \
+			{ echo "opencode-stage: entrypoint $(OPENCODE_DIR)/src/$$entry is missing from $$plugin." >&2; exit 1; }; \
 	done; \
-	opencode plugin -g --force "file://$$dest" || exit 1; \
-	echo "Installed the PersonaKit OpenCode plugin to $$dest. Restart OpenCode to load it."
+	find "$$share" -type d -exec chmod 755 {} + && find "$$share" -type f -exec chmod 644 {} + && \
+	chmod 755 "$$share/opencode/install.sh" || exit 1; \
+	echo "opencode-stage: staged the OpenCode plugin and its install script in $$share."
+
+# Installs the plugin from this checkout with the script PersonaKit.pkg ships, so both routes share one copy step.
+opencode-install:
+	@$(MAKE) --no-print-directory opencode-stage PKG_STAGE_ROOT="$(OPENCODE_INSTALL_STAGE)" >/dev/null
+	@"$(OPENCODE_INSTALL_STAGE)$(SHARE_INSTALL_LOCATION)/opencode/install.sh"
 
 public-check: swiftpm-prepare
 ifeq ($(PUBLIC_CHECK_TEST),1)
@@ -616,6 +620,7 @@ studio-pkg-app:
 		exit 1; \
 	fi; \
 	ditto --norsrc --noqtn "$$bundle" "$(PKG_STAGE_ROOT)$(CLI_INSTALL_LOCATION)/$(CLI_SUPPORT_BUNDLE_NAME)"
+	@$(MAKE) --no-print-directory opencode-stage PKG_STAGE_ROOT="$(PKG_STAGE_ROOT)"
 	@xattr -cr "$(PKG_STAGE_ROOT)"
 	@find "$(PKG_STAGE_ROOT)" -name '._*' -delete
 	@pkgbuild --analyze --root "$(PKG_STAGE_ROOT)" "$(PKG_COMPONENT_PLIST)"

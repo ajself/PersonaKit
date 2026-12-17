@@ -1472,7 +1472,12 @@ struct CLIEnforceTests {
 
     #expect(result.status == 0)
     #expect(result.stderr.contains("does not list the PersonaKit plugin"))
-    #expect(result.stderr.contains("make opencode-install"))
+    #expect(
+      result.stderr.contains(
+        "Run `/usr/local/share/personakit/opencode/install.sh`, which PersonaKit.pkg installs, or "
+          + "`make opencode-install` from a PersonaKit checkout of tag v\(PersonaKitVersion.current); "
+      )
+    )
     // The check reads config; it never writes it.
     #expect(
       try String(contentsOf: projectDir.appendingPathComponent("opencode.json"), encoding: .utf8)
@@ -1528,7 +1533,9 @@ struct CLIEnforceTests {
         )
         #expect(
           result.stderr.contains(
-            "Run `make opencode-install` from a PersonaKit checkout of tag v\(PersonaKitVersion.current)"
+            "Run `/usr/local/share/personakit/opencode/install.sh`, which PersonaKit.pkg installs, or "
+              + "`make opencode-install` from a PersonaKit checkout of tag v\(PersonaKitVersion.current), "
+              + "then run install again."
           )
         )
         #expect(tree(projectDir).isEmpty)
@@ -1549,7 +1556,9 @@ struct CLIEnforceTests {
       #expect(result.stderr.contains("(plugin 0.0.1, CLI \(PersonaKitVersion.current))"))
       #expect(
         result.stderr.contains(
-          "Run `make opencode-install` from a PersonaKit checkout of tag v\(PersonaKitVersion.current)"
+          "Run `/usr/local/share/personakit/opencode/install.sh`, which PersonaKit.pkg installs, or "
+            + "`make opencode-install` from a PersonaKit checkout of tag v\(PersonaKitVersion.current), "
+            + "then run install again."
         )
       )
       #expect(tree(projectDir).isEmpty)

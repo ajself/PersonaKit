@@ -270,8 +270,9 @@ struct HookCheckCommand: ParsableCommand {
     }
     let restart = "restart OpenCode to load the current contract"
     let reinstallPlugin =
-      "reinstall the plugin with `make opencode-install` from the PersonaKit release that matches personakit, "
-      + "then restart OpenCode"
+      "reinstall the plugin with "
+      + OpenCodeEnforcement.pluginInstallRoutes(checkoutOf: "the release that matches personakit")
+      + ", then restart OpenCode"
 
     let manifestURL = RootPathResolver().resolve(path: manifestPath)
     // The path is shown in the deny reason, so it cannot carry terminal control characters.
@@ -765,7 +766,8 @@ struct EnforceInstallCommand: ParsableCommand {
       var stderrStream = StandardError()
       stderrStream.write(
         "Note: the machine-wide OpenCode config does not list the PersonaKit plugin, so this contract is not "
-          + "enforced yet. Run `make opencode-install` from a PersonaKit checkout of tag v\(PersonaKitVersion.current); "
+          + "enforced yet. Run "
+          + OpenCodeEnforcement.pluginInstallRoutes(checkoutOf: "tag v\(PersonaKitVersion.current)") + "; "
           + "`personakit` itself never edits OpenCode config.\n"
       )
     }
@@ -911,7 +913,8 @@ struct EnforceInstallCommand: ParsableCommand {
     passwdHome: () -> String? = HookCheckCommand.passwdHomeDirectory
   ) throws {
     let cliVersion = PersonaKitVersion.current
-    let remedy = "Run `make opencode-install` from a PersonaKit checkout of tag v\(cliVersion), then run install again."
+    let remedy =
+      "Run " + OpenCodeEnforcement.pluginInstallRoutes(checkoutOf: "tag v\(cliVersion)") + ", then run install again."
     let environment = HookCheckCommand.withAccountHome(environment, passwdHome: passwdHome)
     guard let directory = OpenCodeEnforcement.installedPluginDirectory(environment: environment) else {
       throw CLIError.failure(
