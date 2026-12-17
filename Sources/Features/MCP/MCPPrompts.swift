@@ -88,6 +88,86 @@ enum MCPPromptArgumentError: Error, LocalizedError, Equatable {
   }
 }
 
+/// The text a prompt returns when a host asks for it with placeholders instead of values.
+///
+/// OpenCode 1.19 calls `prompts/get` once at startup with a positional placeholder (`$1`, `$2`, …) in every
+/// argument, keeps the text as a command template, and substitutes what the user types when the command runs. It
+/// never asks again with real values. Such a request names no real session, so it gets instructions to call the
+/// matching read-only tool, and the substituted values reach that tool.
+enum MCPPromptPlaceholderTemplate {
+  /// The prompt arguments the tools take as arrays, which a prompt argument carries comma-separated.
+  private static let listArguments: Set<String> = ["kits", "targetPaths", "skillTags"]
+
+  /// The request's placeholders in `prompt`'s declaration order, or nil unless there is at least one argument, every
+  /// argument is one `prompt` declares, and every value is exactly `$<digits>`.
+  static func placeholders(
+    in arguments: [String: Value]?,
+    for prompt: MCPPromptName
+  ) -> [(name: String, placeholder: String)]? {
+    guard let arguments, !arguments.isEmpty else {
+      return nil
+    }
+
+    let declared = prompt.arguments.map(\.name)
+
+    guard arguments.keys.allSatisfy(declared.contains),
+      arguments.values.allSatisfy({ $0.stringValue.map(isPlaceholder) ?? false })
+    else {
+      return nil
+    }
+
+    return declared.compactMap { name in
+      arguments[name]?.stringValue.map { (name: name, placeholder: $0) }
+    }
+  }
+
+  /// The instructions for `prompt`, with one line per placeholder in the order given.
+  static func text(for prompt: MCPPromptName, placeholders: [(name: String, placeholder: String)]) -> String {
+    let tool: MCPToolName =
+      switch prompt {
+      case .sessionExport: .export
+      case .sessionGraph: .graph
+      }
+    let lists = placeholders.map(\.name).filter(listArguments.contains)
+    let argumentsLine =
+      lists.isEmpty
+      ? "Arguments. Leave out any that are blank:"
+      : "Arguments. Leave out any that are blank, and pass \(series(lists)) as "
+        + (lists.count == 1 ? "an array" : "arrays") + " split on commas:"
+
+    let lines =
+      [
+        "Call the PersonaKit MCP tool `\(tool.rawValue)` (your host may prefix its name with the MCP server's "
+          + "name) and use its output as this prompt's content.",
+        "",
+        argumentsLine,
+      ]
+      + placeholders.map { "- \($0.name): \($0.placeholder)" }
+      + [
+        "",
+        "Pass either sessionId, or personaId and directiveId with optional kits, but not both.",
+      ]
+
+    return lines.joined(separator: "\n")
+  }
+
+  /// `a`, `a and b`, or `a, b, and c`.
+  private static func series(_ items: [String]) -> String {
+    guard let last = items.last, items.count > 1 else {
+      return items.first ?? ""
+    }
+
+    return items.count == 2 ? "\(items[0]) and \(last)" : items.dropLast().joined(separator: ", ") + ", and \(last)"
+  }
+
+  /// Compares scalars, not characters, so a digit carrying a combining mark is not a digit.
+  private static func isPlaceholder(_ text: String) -> Bool {
+    let scalars = text.unicodeScalars
+
+    return scalars.count > 1 && scalars.first == "$" && scalars.dropFirst().allSatisfy { ("0"..."9").contains($0) }
+  }
+}
+
 /// Decoder for `GetPrompt` argument payloads.
 enum MCPPromptArgumentParser {
   /// Parses required persona/directive values and optional kit overrides.
@@ -181,6 +261,11 @@ struct MCPPromptService: Sendable {
   ) throws -> GetPrompt.Result {
     guard let prompt = MCPPromptName(rawValue: name) else {
       throw MCPError.invalidParams("Unknown prompt name: \(name)")
+    }
+
+    if let placeholders = MCPPromptPlaceholderTemplate.placeholders(in: arguments, for: prompt) {
+      let text = MCPPromptPlaceholderTemplate.text(for: prompt, placeholders: placeholders)
+      return GetPrompt.Result(description: nil, messages: [.user(.text(text: text))])
     }
 
     let input: MCPPromptArguments
