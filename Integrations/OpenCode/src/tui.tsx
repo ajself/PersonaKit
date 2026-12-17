@@ -140,11 +140,20 @@ const tui = async (
   snapshotFor(directory, worktree)
   const enforcementNow = (): Enforcement =>
     openCodeEnforcement(undefined, snapshotFor(directory, worktree).manifest, pluginListed(api.state.config.plugin))
+  /** The state before anything is resolved: a new session's, and the home screen's, which has no session. */
+  const unresolved = (): SessionState => ({ ...initial, enforcement: enforcementNow() })
   // Set on dispose: work still in flight then draws, toasts and pre-fills nothing.
   let disposed = false
   /** Async work for a handler; observe-only, so a failure is logged and never reaches OpenCode. */
   const safely = (work: () => Promise<void>): Promise<void> => work().catch((error) => logFailure(api, error))
   const [manifestChanged, setManifestChanged] = createSignal(false)
+  /** Whether the manifest on disk is not the one the server is known to enforce; judged now, not only on a rebuild. */
+  const judgeManifest = () => {
+    const now = readManifest(directory, worktree).signature
+    setManifestChanged(now !== snapshotFor(directory, worktree).signature || (isUnconfirmed && now !== 'none'))
+  }
+  // The home screen tracks no session, so nothing else judges the manifest before one is opened.
+  judgeManifest()
 
   const tracked = new Map<string, Tracked>()
   // A failed resolution is toasted once, by its session and call id, and only when it finished after the session was
@@ -181,8 +190,7 @@ const tui = async (
     sessionID: string,
     entry: Tracked,
   ): Promise<{ state: SessionState; failures: FailedResolution[] }> => {
-    const now = readManifest(directory, worktree).signature
-    setManifestChanged(now !== snapshotFor(directory, worktree).signature || (isUnconfirmed && now !== 'none'))
+    judgeManifest()
     const failures: FailedResolution[] = []
     const state = await rebuildFrom(
       messagesOf(sessionID, entry.children),
@@ -245,7 +253,7 @@ const tui = async (
   const track = (sessionID: string): Tracked => {
     const existing = tracked.get(sessionID)
     if (existing) return existing
-    const [state, setState] = createSignal<SessionState>({ ...initial, enforcement: enforcementNow() })
+    const [state, setState] = createSignal<SessionState>(unresolved())
     const entry: Tracked = {
       state,
       setState,
@@ -308,6 +316,7 @@ const tui = async (
   const instanceDisposed = () => {
     snapshots.set(snapshotKey(directory, worktree), readManifest(directory, worktree))
     isUnconfirmed = false
+    judgeManifest()
     rebuildAll()
   }
 
@@ -425,6 +434,9 @@ const tui = async (
   api.slots.register({
     order: 100,
     slots: {
+      home_prompt_right() {
+        return <Chip api={api} text={chipText(unresolved(), manifestChanged())} />
+      },
       session_prompt_right(_ctx, props) {
         return <Chip api={api} text={chipText(track(props.session_id).state(), manifestChanged())} />
       },
@@ -445,7 +457,7 @@ const tui = async (
   const disposeRoute = registerRoute(api, {
     runner,
     binary,
-    session: (sessionID) => (sessionID === undefined ? { ...initial, enforcement: enforcementNow() } : track(sessionID).state()),
+    session: (sessionID) => (sessionID === undefined ? unresolved() : track(sessionID).state()),
     manifestChanged,
   })
 

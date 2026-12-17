@@ -42,8 +42,8 @@ the server as well; [Docs/mcp.md](https://github.com/ajself/PersonaKit/blob/main
 
 The status chip beside the prompt reads the same line as the Claude Code mod:
 
-- `◇ no contract · /pk-use` when nothing has been resolved in the session. With a manifest in the project, the
-  enforcement segment takes the hint's place.
+- `◇ no contract · /pk-use` on the home screen, and in a session where nothing has been resolved. With a manifest in
+  the project, the enforcement segment takes the hint's place.
 - `◆ <session> · <warnings> · enforced|advisory · <scope> · <persona> › <directive>` for the contract in force, cut to
   120 characters with the names dropped first. Warnings cover a stale contract (`re-ground?` after compactions), the
   latest drift since the resolve (`drift: <tool> (<class>)`, with a `×N` count), and `re-ground blocked` when the

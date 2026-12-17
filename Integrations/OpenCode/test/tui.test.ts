@@ -17,7 +17,8 @@ const PLUGIN_SPEC = `file://${installedPluginDirectory(process.env)}`
 
 type Handler = (event: { type: string; properties: Record<string, unknown> }) => void
 type Command = { name: string; title?: string; namespace?: string; slashName?: string; run: (ctx: unknown) => unknown }
-type SlotFn = (ctx: unknown, props: { session_id: string }) => unknown
+/** A registered slot renderer; the home screen's slots get no `session_id`. */
+type SlotFn = (ctx: unknown, props: { session_id?: string }) => unknown
 
 const tool = (id: string, messageID: string, command: string, output: string, sessionID = MAIN) => ({
   id,
@@ -150,7 +151,9 @@ afterEach(() => {
 
 /** Renders a slot for the main session; `waitForFrame` gives the plugin's async rebuilds real time to land. */
 async function render(fake: ReturnType<typeof fakeApi>, name: string, height = 2) {
-  const setup = await testRender(() => slot(fake, name)({ theme: fake.api.theme }, { session_id: MAIN }) as never, { width: 160, height })
+  // The home screen's slots get no session; every other slot here is the main session's.
+  const props = name.startsWith('home_') ? {} : { session_id: MAIN }
+  const setup = await testRender(() => slot(fake, name)({ theme: fake.api.theme }, props) as never, { width: 160, height })
   renderers.push(setup.renderer)
   const waitForFrame = async (predicate: (frame: string) => boolean): Promise<string> => {
     let frame = ''
@@ -182,7 +185,7 @@ test('registersPkAndPkUse', async () => {
 test('registersSlots', async () => {
   const fake = await start(fakeApi())
   const names = fake.record.slots.flatMap((s) => Object.keys(s.slots)).sort()
-  expect(names).toEqual(['session_prompt_right', 'sidebar_content'])
+  expect(names).toEqual(['home_prompt_right', 'session_prompt_right', 'sidebar_content'])
 })
 
 test('pkNavigatesToTheRouteWithTheSession', async () => {
@@ -197,6 +200,16 @@ test('chipShowsNoContract', async () => {
   const frame = await chip.waitForFrame((f) => f.includes('no contract'))
   expect(frame).toContain('◇ no contract · /pk-use')
   expect(frame).not.toContain('<session>')
+})
+
+test('homeChipShowsNoContractWhateverASessionResolved', async () => {
+  const fake = await start(fakeApi(resolved()))
+  const session = await render(fake, 'session_prompt_right')
+  await session.waitForFrame((f) => f.includes(`◆ ${SESSION}`))
+  const chip = await render(fake, 'home_prompt_right')
+  const frame = await chip.waitForFrame((f) => f.includes('no contract'))
+  expect(frame).toContain('◇ no contract · /pk-use')
+  expect(frame).not.toContain(SESSION)
 })
 
 test('chipShowsTheResolvedContract', async () => {
@@ -545,6 +558,30 @@ test('manifestChangedAfterStartIsAWarningNeverEnforced', async () => {
   const frame = await chip.waitForFrame((f) => f.includes('manifest changed'))
   expect(frame).toContain(`◆ ${SESSION} · ⚠ manifest changed · restart OpenCode · project-only`)
   expect(frame).not.toContain('enforced')
+})
+
+test('homeChipShowsTheProjectsManifest', async () => {
+  const directory = tempDir('pk-manifest-')
+  writeManifest(directory, JSON.stringify({ sessionId: SESSION, checks: [] }))
+  const fake = await start(fakeApi({ directory, plugins: [PLUGIN_SPEC] }))
+  const chip = await render(fake, 'home_prompt_right')
+  const frame = await chip.waitForFrame((f) => f.includes('no contract'))
+  expect(frame).toContain(`◇ no contract · ⚠ enforcing ${SESSION}`)
+  expect(frame).not.toContain('/pk-use')
+})
+
+test('homeChipWarnsOnALateActivationUntilAnInstanceDispose', async () => {
+  const directory = tempDir('pk-late-home-')
+  writeManifest(directory, JSON.stringify({ sessionId: SESSION, checks: [] }))
+  const fake = await start(fakeApi({ directory, plugins: [PLUGIN_SPEC] }), {}, () => 15)
+  const chip = await render(fake, 'home_prompt_right')
+  const frame = await chip.waitForFrame((f) => f.includes('manifest changed'))
+  expect(frame).toContain('◇ no contract · ⚠ manifest changed · restart OpenCode')
+  expect(frame).not.toContain('enforcing')
+
+  // No session is tracked, so the dispose itself must clear the warning.
+  fake.emit('server.instance.disposed', { directory })
+  expect(await chip.waitForFrame((f) => f.includes(`enforcing ${SESSION}`))).not.toContain('manifest changed')
 })
 
 test('manifestAppearingAfterStartIsAWarning', async () => {
