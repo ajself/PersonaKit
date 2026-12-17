@@ -81,6 +81,8 @@ role, rules, allowed capabilities, forbidden actions, and stop points.`;
 
   <Code code={enforceCommand} lang="bash" theme="github-dark" />
 
+  <p>To see it work, run <code>personakit init .personakit</code> in a scratch folder and add <code>"forbiddenCapabilities": ["edit-files", "run-commands"]</code> to <code>.personakit/Packs/personas/solo-developer.persona.json</code>, then run <code>personakit enforce install --session solo-dev</code> in that folder. The starter persona forbids no capabilities, so install has nothing to write until you add that field. Your agent's file edits and shell commands in that folder are then denied.</p>
+
   <p>For Claude Code this writes <code>.claude/personakit/&lt;id&gt;.checks.json</code> and a <code>PreToolUse</code> hook in <code>.claude/settings.json</code>. For OpenCode, install the PersonaKit plugin with <code>make opencode-install</code> from a checkout of the release tag that matches your CLI, then add <code>--host opencode</code>; that writes only <code>.opencode/personakit/&lt;id&gt;.checks.json</code>. Add <code>--dry-run</code> to review the files first. Claude Code picks up the hook within a few seconds; restart OpenCode so the plugin loads the manifest. Run <code>personakit enforce uninstall</code> to remove what install wrote.</p>
 
   <Callout>

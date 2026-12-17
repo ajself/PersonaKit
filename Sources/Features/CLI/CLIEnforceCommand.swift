@@ -1012,7 +1012,8 @@ struct EnforceInstallCommand: ParsableCommand {
   /// The line install prints when the contract forbids none of ``blockableCapabilities``, so there is nothing to write.
   private static func nothingToInstall(sessionId: String, persona: String, host: String) -> String {
     "Nothing to install for session \(sessionId): persona \(persona) forbids none of "
-      + "\(blockableCapabilities.joined(separator: ", ")), the capabilities \(host) enforcement blocks.\n"
+      + "\(blockableCapabilities.joined(separator: ", ")), the capabilities \(host) enforcement blocks. "
+      + "Add one of them to the persona's `forbiddenCapabilities` to enforce it.\n"
   }
 
   /// Surfaces forbidden capabilities that no tool on the host maps to, so enforcement cannot block them.

@@ -303,6 +303,25 @@ first, then add `--host opencode`; that writes only `.opencode/personakit/<id>.c
 the files before they are written. Claude Code picks up the hook within a few seconds; restart OpenCode so the plugin
 loads the manifest. `personakit enforce uninstall` removes what install wrote.
 
+To see it work on the starter in `/tmp/personakit-demo` from above, give its persona something to forbid. `solo-dev`
+forbids no capabilities, so install has nothing to write until you do. In
+`/tmp/personakit-demo/.personakit/Packs/personas/solo-developer.persona.json`, add a comma after
+`"forbiddenSkillIds": []` and then this field:
+
+```json
+"forbiddenCapabilities": ["edit-files", "run-commands"]
+```
+
+Then install enforcement:
+
+```bash
+cd /tmp/personakit-demo
+personakit enforce install --session solo-dev
+```
+
+Start Claude Code in that folder and ask it to edit a file or run a command: the hook denies both. For OpenCode, add
+`--host opencode` once the plugin is installed. Run `personakit enforce uninstall` there when you are done.
+
 Enforcement denies the dedicated tools for the capabilities a persona forbids: `edit-files`, `run-commands`, and
 `network-access`. Shell tools are judged by name only, so a contract that allows `run-commands` cannot stop a shell
 command from editing files or reaching the network. Enforcement is not a sandbox, and a call it does not deny still

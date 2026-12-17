@@ -1745,6 +1745,40 @@ struct CLIEnforceTests {
     #expect((result.stderr + result.stdout).contains("--mcp-server must be non-empty"))
   }
 
+  /// The README's "see it work" step: the starter persona plus the one field the README tells you to add.
+  @Test
+  func theReadmeStepMakesTheStarterSessionEnforceable() throws {
+    let root = try makeTempDirectory().appendingPathComponent(".personakit")
+    try PersonaKitInitializer().run(destination: root.path)
+    let personaURL = root.appendingPathComponent("Packs/personas/solo-developer.persona.json")
+    let persona = try String(contentsOf: personaURL, encoding: .utf8)
+    let edited = persona.replacingOccurrences(
+      of: "  \"forbiddenSkillIds\": []\n",
+      with: "  \"forbiddenSkillIds\": [],\n  \"forbiddenCapabilities\": [\"edit-files\", \"run-commands\"]\n"
+    )
+    #expect(edited != persona)
+    try edited.write(to: personaURL, atomically: true, encoding: .utf8)
+    let projectDir = try freshProjectDir("pk-starter-readme")
+
+    var status: Int32 = 0
+    var stdout = ""
+    let stderr = captureStderr {
+      stdout = captureStdout {
+        status = PersonaKitCLI().run(arguments: [
+          "personakit", "enforce", "install", "--root", root.path, "--no-global",
+          "--session", "solo-dev", "--project-dir", projectDir.path,
+          "--executable", "/usr/local/bin/personakit", "--dry-run",
+        ])
+      }
+    }
+
+    #expect(status == 0)
+    #expect(stdout.contains("capability-deny.edit-files"))
+    #expect(stdout.contains("capability-deny.run-commands"))
+    #expect(!stderr.contains("Nothing to install"))
+    #expect(!stderr.contains("a shell command can still do them"))
+  }
+
   /// A copy of the read-only fixture whose persona forbids exactly `capabilities`.
   private func fixtureRoot(forbidding capabilities: [String]) throws -> URL {
     let container = FileManager.default.temporaryDirectory
@@ -1796,6 +1830,7 @@ struct CLIEnforceTests {
     #expect(status == 0)
     #expect(stdout.isEmpty)
     #expect(stderr.contains("Nothing to install for session read-only-auditor_audit-pass"))
+    #expect(stderr.contains("Add one of them to the persona's `forbiddenCapabilities` to enforce it."))
     #expect(stderr.contains("forbids autonomous-loop, but no Claude Code tool maps to it"))
     #expect(!stderr.contains("class-1"))
     #expect(stderr.contains("still in force") == hasPriorHook)
@@ -1836,6 +1871,7 @@ struct CLIEnforceTests {
     #expect(result.status == 0)
     #expect(result.stderr.contains("Nothing to install for session"))
     #expect(result.stderr.contains("the capabilities OpenCode enforcement blocks"))
+    #expect(result.stderr.contains("Add one of them to the persona's `forbiddenCapabilities` to enforce it."))
     #expect(!result.stderr.contains("still in force"))
     #expect(result.stdout.isEmpty)
     #expect(tree(projectDir).isEmpty)

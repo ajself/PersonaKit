@@ -33,11 +33,11 @@ host tools:
 `read-only-inspection` and `autonomous-loop` have no tool a hook can deny;
 `enforce install` notes that enforcement cannot block them and that the agent
 must still follow them. When the contract forbids none of the three capabilities
-above, install writes nothing and says so. If an earlier install's hook or
-manifest is still in place, it stays in force, and install says to run
-`enforce uninstall` to remove it. The command and review checks that
-`personakit checks` lists, and that the export shows under Boundaries, are not
-run by any hook.
+above, install writes nothing, says so, and points to the persona's
+`forbiddenCapabilities`. If an earlier install's hook or manifest is still in
+place, it stays in force, and install says to run `enforce uninstall` to remove
+it. The command and review checks that `personakit checks` lists, and that the
+export shows under Boundaries, are not run by any hook.
 
 ### Shell Tools Are Judged By Name Only
 
