@@ -2,11 +2,16 @@ import { expect, test } from 'claude-code/testing'
 import type { Engine } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
-import type { SessionState } from '../types'
+import type { PaneState, SessionState } from '../types'
 import { CONTRACT_JSON, EXPORT_MD, LIST_ERRORS_JSON, LIST_JSON, LIST_MERGED_JSON } from './fixtures/golden'
+import { parseLibrary } from './lib/library'
 import { usePrompt } from './lib/prompts'
+import { initial } from './lib/session'
+import { paneTree } from './pane'
+import type { PaneActions } from './pane'
 import { rootsMismatchWarning } from './views/library'
 import { highlightRuns } from './views/parts'
+import type { El } from './views/parts'
 
 const SESSION = 'read-only-auditor_audit-pass'
 const RESOLVE = 'mcp__personakit__personakit_resolve_contract'
@@ -766,20 +771,50 @@ each('a host that cannot run processes says the Library is not available and kee
   await ui.unmount()
 })
 
-test('mobile has no filter, and every Button is still there', async ($, on) => {
+const LIBRARY_BUTTONS = [
+  'switch-contract', 'switch-library', 'refresh', `open:persona:read-only-auditor`, `open:session:${SESSION}`, `use:${SESSION}`,
+  'list:directives', 'list:kits', 'list:skills',
+]
+
+test('mobile shows the filter, and every Button is still there', async ($, on) => {
   const w = engine(on)
   await $.session.start({ cwd: '/p', surface: 'mobile', isInteractive: true })
   await pk($, '')
   const ui = await $.ui.mount({ ...PANE, surface: 'mobile' })
-  expect(await ui.find({ key: 'filter' })).toBe(undefined)
-  expect(await ui.findAll({ type: 'Input' })).toEqual([])
-  expect(await keys(ui, 'Button')).toEqual([
-    'switch-contract', 'switch-library', 'refresh', `open:persona:read-only-auditor`, `open:session:${SESSION}`, `use:${SESSION}`,
-    'list:directives', 'list:kits', 'list:skills',
-  ])
+  expect(await keys(ui, 'Input')).toEqual(['filter'])
+  expect(await keys(ui, 'Button')).toEqual(LIBRARY_BUTTONS)
   await ui.press({ key: `use:${SESSION}` })
   expect(w.fills).toHaveLength(1)
   await ui.unmount()
+})
+
+// Every surface the host offers has an `Input` now, so the Library is drawn directly with elements that lack one.
+test('a surface without an Input has no filter, and every Button is still there', () => {
+  // The JSX runtime lifts an element's handlers off its props onto the node itself.
+  type Drawn = { type?: string; props?: { key?: string }; onPress?: () => void; children?: unknown[] }
+  const drawn: Drawn[] = []
+  const walk = (node: unknown) => {
+    if (Array.isArray(node)) return node.forEach(walk)
+    if (typeof node !== 'object' || node === null) return
+    drawn.push(node as Drawn)
+    ;(node as Drawn).children?.forEach(walk)
+  }
+  const used: string[] = []
+  const actions: PaneActions = {
+    go: () => {}, back: () => {}, setFilter: () => {}, refresh: () => {}, use: (id) => void used.push(id), reground: () => {}, toggle: () => {},
+  }
+  const loaded = parseLibrary(LIST_JSON, 0, 'personakit')
+  const state: PaneState = { view: { kind: 'library' }, back: [], filter: '', library: loaded, previews: {}, expanded: [], token: 0 }
+  const el = { Box: 'Box', Text: 'Text', Button: 'Button', surface: 'mobile' } as unknown as El
+
+  walk(paneTree(el, initial, state, 60, actions))
+  const ofType = (type: string) => drawn.filter((n) => n.type === type)
+  expect(loaded.kind).toBe('loaded')
+  expect(ofType('Input')).toEqual([])
+  expect(drawn.some((n) => n.props?.key === 'filter' || n.props?.key === 'filter-field')).toBe(false)
+  expect(ofType('Button').map((n) => n.props?.key)).toEqual(LIBRARY_BUTTONS)
+  ofType('Button').find((n) => n.props?.key === `use:${SESSION}`)?.onPress?.()
+  expect(used).toEqual([SESSION])
 })
 
 each('a Library loaded from other roots than the contract in force warns', async ($, w, surface) => {

@@ -67,7 +67,7 @@ The Library is the other half of the `/pk` pane: your personas, sessions, and co
   uses says so and has no button.
 - **Components** opens the plain lists of directives, kits, and skills, with a count for each.
 - **Filter** narrows both by id, name, or a session's directive title as you type, and the words `project` and
-  `global` filter by scope. It appears only where the surface can draw a text field, so it is absent on mobile.
+  `global` filter by scope. It appears only where the surface can draw a text field.
 - **Scope badges** are always words: `project`, `global`, or `project · overrides global` when a project entity
   shadows a global one. Color only reinforces them.
 - Every name opens a detail view, with Back to where you came from. A persona shows its sessions, responsibilities,

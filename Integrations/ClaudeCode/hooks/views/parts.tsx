@@ -2,7 +2,7 @@ import type { Elements, RenderChildren, RenderSurface } from 'claude-code'
 
 import type { Library, Scope, Step, View } from '../../types'
 
-/** The elements every view draws with, and the surface they draw on. `Input` is absent on mobile. */
+/** The elements every view draws with, and the surface they draw on. `Input` is absent where a surface lacks one. */
 export type El = Pick<Elements['terminal'], 'Box' | 'Text' | 'Button'> & {
   Input?: Elements['terminal']['Input']
   surface: RenderSurface
