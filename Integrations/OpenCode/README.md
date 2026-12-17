@@ -25,6 +25,19 @@ file. The plugin lives in OpenCode's cache, which enforcement protects from the 
 after you upgrade the CLI: `personakit enforce install --host opencode` refuses a plugin whose version differs from
 the CLI's. Restart OpenCode to load the plugin.
 
+The registration is machine-wide, so the chip, the sidebar, and the `/pk` commands appear in every OpenCode project.
+In exchange, `personakit enforce install` only writes a manifest in the project it enforces. To hide the plugin's UI,
+its warnings included, in one project, add this to the `tui.json` at that project's root:
+
+```json
+{ "plugin_enabled": { "opencode-personakit": false } }
+```
+
+Enforcement still applies in that project: the server plugin is listed in the global `opencode.json`, which this
+setting does not change. To remove the plugin everywhere, delete its `file://` entry from the `plugin` list in both the
+global `opencode.json` and the global `tui.json`, then delete the folder it points to. OpenCode's `plugin` command
+adds plugins but does not remove them. Once the plugin is gone, no project's manifest is enforced.
+
 To enforce a session's contract in this project, install it, then restart OpenCode so the plugin loads it:
 
 ```bash

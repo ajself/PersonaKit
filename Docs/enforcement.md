@@ -158,8 +158,14 @@ make opencode-install
 
 `make opencode-install` copies the plugin to
 `${XDG_CACHE_HOME:-~/.cache}/opencode/personakit/plugin` and registers it for
-every project on the machine with `opencode plugin -g --force`. Run it again
-after you upgrade the CLI. Then, from your project:
+every project on the machine with `opencode plugin -g --force`, so its chip,
+sidebar, and `/pk` commands appear in every OpenCode project. Run it again
+after you upgrade the CLI. A project-root `tui.json` with
+`{ "plugin_enabled": { "opencode-personakit": false } }` hides that UI in one
+project; enforcement still applies there, because the server plugin is listed in
+the global `opencode.json`.
+[Integrations/OpenCode/README.md](../Integrations/OpenCode/README.md) says how to
+remove the plugin. Then, from your project:
 
 ```bash
 personakit enforce install --host opencode --session <id>
@@ -201,7 +207,8 @@ For OpenCode, add `--host opencode`. Both accept `--project-dir <path>`.
   an install into a bare project uninstalls to nothing.
 - **OpenCode:** removes each `*.checks.json` in `.opencode/personakit/` and any
   folder left empty. It never touches OpenCode config, and the plugin stays
-  installed; with no manifest it enforces nothing.
+  installed; with no manifest it enforces nothing. To remove the plugin itself,
+  see [Integrations/OpenCode/README.md](../Integrations/OpenCode/README.md#install).
 
 Claude Code drops the hook within a few seconds; restart it if calls are still
 blocked. Restart OpenCode afterward: until then, the plugin keeps checking calls
