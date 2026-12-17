@@ -19,7 +19,10 @@ enum ChecksManifestMarkdownRenderer {
     var lines: [String] = []
     lines.append("# Boundaries")
     lines.append(
-      "Derived enforcement view: each guardrail tagged with the strongest enforcement class it can reach; a host that lacks the mechanism degrades it. PersonaKit enforces none of this by itself."
+      "Derived enforcement view: each guardrail tagged with the strongest enforcement class it can reach; "
+        + "a host that lacks the mechanism degrades it. PersonaKit itself blocks nothing. Where a host has a "
+        + "PersonaKit enforcement manifest installed, the host denies the tools each Class 1 guardrail maps to, and "
+        + "no instruction in the session lifts that denial."
     )
 
     appendClass(
