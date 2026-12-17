@@ -76,11 +76,15 @@ export type PaneState = {
   previews: Record<string, Preview>   // by `previewKey`
   expanded: string[]; token: number   // token: the latest library load; an older one's result is dropped
 }
+// Inside `declare module 'claude-code'` a name the host's types also export (they export a `SessionState`) means the
+// host's type, so the block names the mod's state only through these prefixed aliases.
+export type PersonaKitSessionState = SessionState
+export type PersonaKitPaneState = PaneState
 declare module 'claude-code' {
   interface PluginState {
     personakit: {
-      session: SessionState   // one versioned value: atom({ plugin: 'personakit', key: 'session' })
-      pane: PaneState         // atom({ plugin: 'personakit', key: 'pane' })
+      session: PersonaKitSessionState   // one versioned value: atom({ plugin: 'personakit', key: 'session' })
+      pane: PersonaKitPaneState         // atom({ plugin: 'personakit', key: 'pane' })
     }
   }
 }
