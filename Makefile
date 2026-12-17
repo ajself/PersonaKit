@@ -472,6 +472,17 @@ core-zip:
 studio-archive-release studio-export-release studio-verify-app studio-pkg-app studio-pkg studio-notarize-pkg studio-staple-pkg studio-verify-pkg studio-release-pkg: CONFIGURATION = Release
 
 studio-pkg-preflight: version-check
+	@# The archive and the companion CLI build the working tree, so anything uncommitted would ship in the .pkg.
+	@dirty="$$(git status --porcelain --untracked-files=all)" || { \
+		echo "error: could not read git status; a release must be built from a committed checkout."; \
+		exit 1; \
+	}; \
+	if [ -n "$$dirty" ]; then \
+		echo "error: the checkout has uncommitted changes, which the release would build into the .pkg:"; \
+		printf '%s\n' "$$dirty" | sed 's/^/  /'; \
+		echo "hint: commit them or set them aside, then run the release again."; \
+		exit 1; \
+	fi
 	@if ! command -v xcodebuild >/dev/null 2>&1; then \
 		echo "error: xcodebuild is required. Install Xcode and Command Line Tools."; \
 		exit 1; \
