@@ -19,7 +19,7 @@ struct StudioRootNavigationStateTests {
     var state = StudioRootNavigationState(
       selection: .sessions,
       selectedLibraryItemID: nil,
-      selectedSessionID: "session-a",
+      selectedSessionIDs: ["session-a"],
       searchTextBySidebarItem: [
         .personas: "prior-persona-search",
         .validationResults: "validation-search",
@@ -30,7 +30,7 @@ struct StudioRootNavigationStateTests {
 
     #expect(state.selection == .personas)
     #expect(state.selectedLibraryItemID == "persona-a")
-    #expect(state.selectedSessionID == "session-a")
+    #expect(state.selectedSessionIDs == ["session-a"])
     #expect(state.searchTextBySidebarItem[.personas] == "")
     #expect(state.searchTextBySidebarItem[.validationResults] == "validation-search")
   }
@@ -50,7 +50,7 @@ struct StudioRootNavigationStateTests {
     var state = StudioRootNavigationState(
       selection: .personas,
       selectedLibraryItemID: "persona-a",
-      selectedSessionID: nil,
+      selectedSessionIDs: [],
       searchTextBySidebarItem: [
         .personas: "solo",
         .sessions: "prior-session-search",
@@ -61,9 +61,38 @@ struct StudioRootNavigationStateTests {
 
     #expect(state.selection == .sessions)
     #expect(state.selectedLibraryItemID == nil)
-    #expect(state.selectedSessionID == "session-a")
+    #expect(state.selectedSessionIDs == ["session-a"])
     #expect(state.searchTextBySidebarItem[.personas] == "solo")
     #expect(state.searchTextBySidebarItem[.sessions] == "")
+  }
+
+  @Test
+  func aSessionTargetSelectsExactlyThatRowOutOfAMultiSelection() {
+    var state = StudioRootNavigationState(
+      selection: .sessions,
+      selectedLibraryItemID: nil,
+      selectedSessionIDs: ["session-a", "session-b"],
+      searchTextBySidebarItem: [:]
+    )
+
+    state.apply(StudioNavigationTarget(sidebarItem: .sessions, selectedSessionID: "session-c"))
+
+    #expect(state.selectedSessionIDs == ["session-c"])
+  }
+
+  @Test
+  func aTargetWithoutASessionKeepsTheMultiSelection() {
+    var state = StudioRootNavigationState(
+      selection: .sessions,
+      selectedLibraryItemID: nil,
+      selectedSessionIDs: ["session-a", "session-b"],
+      searchTextBySidebarItem: [:]
+    )
+
+    state.apply(StudioNavigationTarget(sidebarItem: .validationResults))
+    state.apply(StudioNavigationTarget(sidebarItem: .sessions))
+
+    #expect(state.selectedSessionIDs == ["session-a", "session-b"])
   }
 
   @Test
@@ -75,7 +104,7 @@ struct StudioRootNavigationStateTests {
     var state = StudioRootNavigationState(
       selection: .sessions,
       selectedLibraryItemID: nil,
-      selectedSessionID: "session-a",
+      selectedSessionIDs: ["session-a"],
       searchTextBySidebarItem: [
         .sessions: "small-cli-change",
         .validationResults: "",
@@ -85,7 +114,7 @@ struct StudioRootNavigationStateTests {
     state.apply(target)
 
     #expect(state.selection == .validationResults)
-    #expect(state.selectedSessionID == "session-a")
+    #expect(state.selectedSessionIDs == ["session-a"])
     #expect(state.searchTextBySidebarItem[.sessions] == "small-cli-change")
     #expect(state.searchTextBySidebarItem[.validationResults] == "missing reference")
   }

@@ -12,9 +12,9 @@ extension WorkspaceStore {
     removalFeatureModel.undo
   }
 
-  /// Opens the removal sheet for `session`.
-  func presentSessionRemoval(_ session: WorkspaceSessionListItem) {
-    removalFeatureModel.presentSessionRemoval(session, workspaceURL: workspaceURL)
+  /// Opens the removal sheet with every one of `sessions` as a root.
+  func presentSessionRemoval(_ sessions: [WorkspaceSessionListItem]) {
+    removalFeatureModel.presentSessionRemoval(sessions, workspaceURL: workspaceURL)
   }
 
   func toggleRemovalRow(_ node: ReferenceNode) {

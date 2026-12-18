@@ -252,6 +252,21 @@ struct WorkspaceRemovalSheetStateTests {
   }
 
   @Test
+  func titleNamesOneRootAndCountsSeveral() {
+    let url = URL(fileURLWithPath: "/Workspace")
+
+    #expect(
+      WorkspaceRemovalSheetState(workspaceURL: url, request: RemovalRequest(roots: [s])).title == "Remove session “s”"
+    )
+    #expect(
+      WorkspaceRemovalSheetState(workspaceURL: url, request: RemovalRequest(roots: [s, o])).title == "Remove 2 sessions"
+    )
+    #expect(
+      WorkspaceRemovalSheetState(workspaceURL: url, request: RemovalRequest(roots: [s, p])).title == "Remove 2 items"
+    )
+  }
+
+  @Test
   func applyIsDisabledWhenNothingIsRemoved() throws {
     let kept = plan(try toggle(RemovalRequest(roots: [s]), s))
 

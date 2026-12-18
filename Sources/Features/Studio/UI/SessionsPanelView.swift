@@ -9,7 +9,7 @@ struct SessionsPanelView: View {
 
   let workspaceStore: WorkspaceStore
   @Binding var searchText: String
-  @Binding var selectedSessionID: String?
+  @Binding var selectedSessionIDs: Set<String>
   @Binding var isInspectorPresented: Bool
   @Binding var inspectorMode: StudioInspectorMode
   let onNavigate: (StudioNavigationTarget) -> Void
@@ -30,8 +30,9 @@ struct SessionsPanelView: View {
     )
     let availableSessionIDs = sessions.map(\.id).sorted()
     let selectedSession = currentSelectedSession()
+    let selectedSessions = SessionsSelectionState.sessions(selectedSessionIDs, in: sessions)
     let listActionState = SessionsActionState(
-      selectedSession: selectedSession,
+      selectedSessions: selectedSessions,
       isLoadingSessionDraft: workspaceStore.isLoadingSessionDraft
     )
 
@@ -52,11 +53,14 @@ struct SessionsPanelView: View {
           items: items,
           snapshot: workspaceStore.snapshot,
           searchText: $searchText,
-          selectedSessionID: $selectedSessionID,
+          selectedSessionIDs: $selectedSessionIDs,
           sessionActionErrorMessage: workspaceStore.sessionActionErrorMessage,
           actionState: listActionState,
           onNewSession: {
             workspaceStore.presentNewSessionEditor()
+          },
+          onRemoveSessions: { sessions in
+            workspaceStore.presentSessionRemoval(sessions)
           }
         )
         .frame(minWidth: Self.listPaneMinWidth, idealWidth: 250, maxWidth: .infinity)
@@ -71,6 +75,11 @@ struct SessionsPanelView: View {
             Divider()
 
             detailContent(selectedSession: selectedSession)
+          } else if selectedSessions.count > 1 {
+            multipleSelectionState(
+              selectedSessions: selectedSessions,
+              actionState: listActionState
+            )
           } else {
             detailEmptyState
           }
@@ -108,8 +117,8 @@ struct SessionsPanelView: View {
     .onChange(of: availableSessionIDs) { _, availableSessionIDs in
       // The store revalidates the preview and map after each reload; the panel only keeps
       // its selection valid. A changed selection refreshes through `selectedSessionID`.
-      selectedSessionID = SessionsPanelLayoutState.reconciledSelection(
-        currentSelectedSessionID: selectedSessionID,
+      selectedSessionIDs = SessionsPanelLayoutState.reconciledSelection(
+        currentSelectedSessionIDs: selectedSessionIDs,
         availableSessionIDs: availableSessionIDs
       )
     }
@@ -187,10 +196,9 @@ struct SessionsPanelView: View {
         onCancel: { workspaceStore.cancelRemoval() },
         onApply: {
           workspaceStore.applyRemoval { removed in
-            // Clearing (rather than leaving a stale id) lets the reload select the first session.
-            if let selectedSessionID, removed.contains(ReferenceNode(type: .session, id: selectedSessionID)) {
-              self.selectedSessionID = nil
-            }
+            // Dropping removed ids (rather than leaving stale ones) lets the reload select the first session
+            // when nothing else stays selected.
+            selectedSessionIDs = SessionsSelectionState.selection(selectedSessionIDs, afterRemoving: removed)
           }
         }
       )
@@ -242,6 +250,32 @@ struct SessionsPanelView: View {
       unresolvedIssueCount: sessionMap?.resolutionErrors.count,
       loadFailed: workspaceStore.sessionMapErrorMessage != nil
     )
+  }
+
+  /// The focused session, which the preview, map, and inspector show.
+  private var selectedSessionID: String? {
+    SessionsSelectionState.focusedSessionID(in: selectedSessionIDs)
+  }
+
+  private func multipleSelectionState(
+    selectedSessions: [WorkspaceSessionListItem],
+    actionState: SessionsActionState
+  ) -> some View {
+    ContentUnavailableView {
+      Label("\(selectedSessions.count) Sessions Selected", systemImage: "square.stack")
+    } description: {
+      // A disabled button's tooltip may never show, so the reason is spelled out here too.
+      if let removeHelp = actionState.removeHelp {
+        Text(removeHelp)
+      }
+    } actions: {
+      Button(actionState.removeTitle) {
+        workspaceStore.presentSessionRemoval(selectedSessions)
+      }
+      .disabled(!actionState.canRemove)
+      .help(actionState.removeHelp ?? "")
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
   }
 
   private var detailEmptyState: some View {
@@ -438,11 +472,11 @@ struct SessionsPanelView: View {
       actions.append(
         StudioUtilityActionItem(
           id: "session-detail-delete",
-          title: "Delete",
+          title: actionState.removeTitle,
           systemImage: "trash",
-          isEnabled: actionState.canDelete,
+          isEnabled: actionState.canRemove,
           action: {
-            workspaceStore.presentSessionRemoval(selectedSession)
+            workspaceStore.presentSessionRemoval([selectedSession])
           }
         )
       )
@@ -683,7 +717,7 @@ struct SessionsPanelView: View {
         expectedWorkspaceURL: presentation.workspaceURL,
         expectedOriginalSessionFileURL: presentation.originalSessionFileURL
       )
-      selectedSessionID = savedSessionID
+      selectedSessionIDs = SessionsSelectionState.selection(focusing: savedSessionID)
       return nil
     } catch {
       return error.localizedDescription

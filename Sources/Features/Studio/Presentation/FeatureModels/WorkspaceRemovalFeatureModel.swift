@@ -31,12 +31,13 @@ final class WorkspaceRemovalFeatureModel {
 
   // MARK: - Sheet
 
-  /// Opens the sheet to remove `session`, with cleanup on.
+  /// Opens the sheet to remove `sessions`, each one a root, with cleanup on. Every session must be project scope.
   func presentSessionRemoval(
-    _ session: WorkspaceSessionListItem,
+    _ sessions: [WorkspaceSessionListItem],
     workspaceURL: URL?
   ) {
-    guard session.sourceScope == .project,
+    guard !sessions.isEmpty,
+      sessions.allSatisfy({ $0.sourceScope == .project }),
       let workspaceURL = workspaceURL?.standardizedFileURL,
       sheet?.isApplying != true
     else {
@@ -45,7 +46,7 @@ final class WorkspaceRemovalFeatureModel {
 
     sheet = WorkspaceRemovalSheetState(
       workspaceURL: workspaceURL,
-      request: RemovalRequest(roots: [ReferenceNode(type: .session, id: session.id)])
+      request: RemovalRequest(roots: Set(sessions.map { ReferenceNode(type: .session, id: $0.id) }))
     )
     reloadLibrary()
   }

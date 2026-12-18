@@ -42,41 +42,61 @@ struct SessionsPanelLayoutStateTests {
   @Test
   func reconciledSelectionPreservesExistingSessionWhenStillAvailable() {
     let reconciledSelection = SessionsPanelLayoutState.reconciledSelection(
-      currentSelectedSessionID: "session-a",
+      currentSelectedSessionIDs: ["session-a"],
       availableSessionIDs: ["session-a", "session-b"]
     )
 
-    #expect(reconciledSelection == "session-a")
+    #expect(reconciledSelection == ["session-a"])
   }
 
   @Test
   func reconciledSelectionClearsSelectionWhenSessionNoLongerExists() {
     let reconciledSelection = SessionsPanelLayoutState.reconciledSelection(
-      currentSelectedSessionID: "session-a",
+      currentSelectedSessionIDs: ["session-a"],
       availableSessionIDs: ["session-b", "session-c"]
     )
 
-    #expect(reconciledSelection == nil)
+    #expect(reconciledSelection.isEmpty)
   }
 
   @Test
   func reconciledSelectionSelectsFirstAvailableSessionWhenNothingIsSelected() {
     let reconciledSelection = SessionsPanelLayoutState.reconciledSelection(
-      currentSelectedSessionID: nil,
+      currentSelectedSessionIDs: [],
       availableSessionIDs: ["session-a"]
     )
 
-    #expect(reconciledSelection == "session-a")
+    #expect(reconciledSelection == ["session-a"])
   }
 
   @Test
   func reconciledSelectionRemainsNilWhenNothingIsAvailable() {
     let reconciledSelection = SessionsPanelLayoutState.reconciledSelection(
-      currentSelectedSessionID: nil,
+      currentSelectedSessionIDs: [],
       availableSessionIDs: []
     )
 
-    #expect(reconciledSelection == nil)
+    #expect(reconciledSelection.isEmpty)
+  }
+
+  @Test
+  func reconciledSelectionKeepsASurvivingMultiSelectionWhole() {
+    let reconciledSelection = SessionsPanelLayoutState.reconciledSelection(
+      currentSelectedSessionIDs: ["session-a", "session-c"],
+      availableSessionIDs: ["session-a", "session-b", "session-c"]
+    )
+
+    #expect(reconciledSelection == ["session-a", "session-c"])
+  }
+
+  @Test
+  func reconciledSelectionDropsGoneIdsFromAMultiSelection() {
+    let reconciledSelection = SessionsPanelLayoutState.reconciledSelection(
+      currentSelectedSessionIDs: ["session-a", "session-b", "session-c"],
+      availableSessionIDs: ["session-a", "session-c"]
+    )
+
+    #expect(reconciledSelection == ["session-a", "session-c"])
   }
 
   @Test

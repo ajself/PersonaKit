@@ -62,6 +62,9 @@ struct WorkspaceRemovalSheetState: Equatable, Identifiable {
     if roots.count == 1, let root = roots.first {
       return "Remove \(root.type.rawValue) “\(root.id)”"
     }
+    if roots.allSatisfy({ $0.type == .session }) {
+      return "Remove \(roots.count) sessions"
+    }
     return "Remove \(roots.count) items"
   }
 

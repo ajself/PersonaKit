@@ -22,7 +22,7 @@ struct StudioNavigationTarget: Equatable, Sendable {
 struct StudioRootNavigationState: Equatable, Sendable {
   var selection: SidebarItem?
   var selectedLibraryItemID: String?
-  var selectedSessionID: String?
+  var selectedSessionIDs: Set<String>
   var searchTextBySidebarItem: [SidebarItem: String]
 
   mutating func apply(_ target: StudioNavigationTarget) {
@@ -31,7 +31,7 @@ struct StudioRootNavigationState: Equatable, Sendable {
     if target.sidebarItem == .sessions,
       let targetSessionID = target.selectedSessionID
     {
-      selectedSessionID = targetSessionID
+      selectedSessionIDs = SessionsSelectionState.selection(focusing: targetSessionID)
     }
 
     if target.sidebarItem.isLibrarySection {

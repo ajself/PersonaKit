@@ -2,15 +2,17 @@ import ContextCore
 import ContextWorkspaceCore
 import SwiftUI
 
-/// Sessions list panel with CRUD actions and project/global scope labels.
+/// Sessions list panel with CRUD actions, multi-select removal, and project/global scope labels.
 struct SessionsListTabView: View {
   let items: [WorkspaceSessionListItem]
   let snapshot: WorkspaceSnapshot
   @Binding var searchText: String
-  @Binding var selectedSessionID: String?
+  @Binding var selectedSessionIDs: Set<String>
   let sessionActionErrorMessage: String?
+  /// The state of the selected sessions.
   let actionState: SessionsActionState
   let onNewSession: () -> Void
+  let onRemoveSessions: ([WorkspaceSessionListItem]) -> Void
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -29,14 +31,20 @@ struct SessionsListTabView: View {
           .padding(.top, 8)
       }
 
-      List(items, id: \.id, selection: $selectedSessionID) { session in
+      List(items, id: \.id, selection: $selectedSessionIDs) { session in
         StudioListRow(
           title: session.id,
           subtitle: SessionsListRowState.subtitle(for: session, in: snapshot),
           scope: session.sourceScope
         )
-        .tag(Optional(session.id))
       }
+      .contextMenu(forSelectionType: String.self) { ids in
+        // SwiftUI passes the whole selection for a selected row and only the clicked row otherwise.
+        if !ids.isEmpty {
+          removeButton(for: SessionsSelectionState.sessions(ids, in: snapshot.sessions))
+        }
+      }
+      .focusedValue(\.studioSessionRemoval, removalCommand)
       .overlay {
         if items.isEmpty {
           emptyState
@@ -44,6 +52,27 @@ struct SessionsListTabView: View {
       }
       .padding(.top, sessionActionErrorMessage == nil ? 0 : 8)
     }
+  }
+
+  private var removalCommand: StudioSessionRemovalCommand {
+    let sessions = SessionsSelectionState.sessions(selectedSessionIDs, in: snapshot.sessions)
+    return StudioSessionRemovalCommand(
+      title: actionState.removeTitle,
+      isEnabled: actionState.canRemove,
+      perform: { onRemoveSessions(sessions) }
+    )
+  }
+
+  private func removeButton(for sessions: [WorkspaceSessionListItem]) -> some View {
+    let state = SessionsActionState(
+      selectedSessions: sessions,
+      isLoadingSessionDraft: actionState.isLoadingDraft
+    )
+    return Button(state.removeTitle, systemImage: "trash") {
+      onRemoveSessions(sessions)
+    }
+    .disabled(!state.canRemove)
+    .help(state.removeHelp ?? "")
   }
 
   private var actionItems: [StudioActionItem] {

@@ -52,19 +52,18 @@ enum SessionsPanelLayoutState {
     mode.rawValue
   }
 
+  /// The selection after a reload: rows that are gone drop out and the rest stay selected. An empty selection
+  /// selects the first session. A selection that empties here stays empty, so a vanished session doesn't move
+  /// the selection to another one.
   static func reconciledSelection(
-    currentSelectedSessionID: String?,
+    currentSelectedSessionIDs: Set<String>,
     availableSessionIDs: [String]
-  ) -> String? {
-    guard let currentSelectedSessionID else {
-      return availableSessionIDs.first
+  ) -> Set<String> {
+    guard !currentSelectedSessionIDs.isEmpty else {
+      return SessionsSelectionState.selection(focusing: availableSessionIDs.first)
     }
 
-    if availableSessionIDs.contains(currentSelectedSessionID) {
-      return currentSelectedSessionID
-    }
-
-    return nil
+    return currentSelectedSessionIDs.intersection(availableSessionIDs)
   }
 
   static func workstreamMetadataLine(

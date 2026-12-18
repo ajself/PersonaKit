@@ -7,7 +7,8 @@ public struct StudioRootView: View {
   let workspaceStore: WorkspaceStore
   @State private var selection: SidebarItem?
   @State private var selectedLibraryItemID: String?
-  @State private var selectedSessionID: String?
+  /// The Sessions list's selection. The focused session is derived from it.
+  @State private var selectedSessionIDs: Set<String> = []
   @State private var searchTextBySidebarItem: [SidebarItem: String] = [:]
   @State private var sidebarVisibility = NavigationSplitViewVisibility.all
   @State private var isAgentSetupPresented = false
@@ -217,7 +218,7 @@ public struct StudioRootView: View {
       SessionsPanelView(
         workspaceStore: workspaceStore,
         searchText: searchTextBinding(for: .sessions),
-        selectedSessionID: $selectedSessionID,
+        selectedSessionIDs: $selectedSessionIDs,
         isInspectorPresented: $isInspectorPresented,
         inspectorMode: inspectorModeBinding,
         onNavigate: { target in
@@ -296,7 +297,7 @@ public struct StudioRootView: View {
     var state = StudioRootNavigationState(
       selection: selection,
       selectedLibraryItemID: selectedLibraryItemID,
-      selectedSessionID: selectedSessionID,
+      selectedSessionIDs: selectedSessionIDs,
       searchTextBySidebarItem: searchTextBySidebarItem
     )
 
@@ -304,7 +305,7 @@ public struct StudioRootView: View {
 
     selection = state.selection
     selectedLibraryItemID = state.selectedLibraryItemID
-    selectedSessionID = state.selectedSessionID
+    selectedSessionIDs = state.selectedSessionIDs
     searchTextBySidebarItem = state.searchTextBySidebarItem
   }
 

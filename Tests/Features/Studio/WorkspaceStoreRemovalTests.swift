@@ -180,7 +180,7 @@ struct WorkspaceStoreRemovalTests {
       }
     )
 
-    store.presentSessionRemoval(try pairDevItem(store))
+    store.presentSessionRemoval([try pairDevItem(store)])
     await waitFor { store.removalSheet?.isLoading == false }
 
     let sheet = try #require(store.removalSheet)
@@ -195,7 +195,7 @@ struct WorkspaceStoreRemovalTests {
     defer { workspace.remove() }
     let store = try await loadedStore(workspace, remover: FingerprintFailingRemover(base: workspace.remover))
 
-    store.presentSessionRemoval(try pairDevItem(store))
+    store.presentSessionRemoval([try pairDevItem(store)])
     await waitFor { store.removalSheet?.errorMessage != nil }
 
     let sheet = try #require(store.removalSheet)
@@ -223,7 +223,7 @@ struct WorkspaceStoreRemovalTests {
       }
     )
 
-    store.presentSessionRemoval(try pairDevItem(store))
+    store.presentSessionRemoval([try pairDevItem(store)])
     await waitFor { gate.hasStarted }
     store.setRemovalCleanup(false)
     gate.release()
@@ -252,7 +252,7 @@ struct WorkspaceStoreRemovalTests {
       remover: FirstFingerprintBlockingRemover(base: workspace.remover, gate: gate)
     )
 
-    store.presentSessionRemoval(try pairDevItem(store))
+    store.presentSessionRemoval([try pairDevItem(store)])
     await waitFor { gate.hasStarted }
     await waitFor { store.removalSheet?.plan != nil }
     store.toggleRemovalRow(pairDev)
@@ -346,7 +346,7 @@ struct WorkspaceStoreRemovalTests {
     store.cancelRemoval()
     #expect(store.removalSheet == nil)
 
-    store.presentSessionRemoval(
+    store.presentSessionRemoval([
       WorkspaceSessionListItem(
         id: "pair-dev",
         personaId: "solo-developer",
@@ -354,7 +354,72 @@ struct WorkspaceStoreRemovalTests {
         fileURL: workspace.pairDevSessionURL,
         sourceScope: .global
       )
+    ])
+    #expect(store.removalSheet == nil)
+  }
+
+  @Test
+  func removingBothSessionsRemovesWhatOnlyTheyUseAndUndoRestoresEveryFile() async throws {
+    let workspace = try RemovalTestWorkspace()
+    defer { workspace.remove() }
+    let store = try await loadedStore(workspace)
+    let originals = try fileContents(under: workspace.projectScopeURL)
+    let kit = ReferenceNode(type: .kit, id: "cli-guardrails")
+    let skill = ReferenceNode(type: .skill, id: "contract-boundaries")
+    let skillBodyURL = workspace.projectScopeURL.appendingPathComponent("Packs/skills/contract-boundaries.md")
+    #expect(originals[skillBodyURL.standardizedFileURL.path] != nil)
+
+    store.presentSessionRemoval(store.snapshot.sessions)
+    await waitFor { store.removalSheet?.fingerprint != nil }
+    let sheet = try #require(store.removalSheet)
+    #expect(sheet.request.roots == [pairDev, soloDev])
+    #expect(sheet.title == "Remove 2 sessions")
+    #expect(sheet.rows.map(\.node) == [pairDev, soloDev, persona, kit, directive, skill])
+    #expect(sheet.rows.allSatisfy { $0.isRemoved })
+    #expect(sheet.canApply)
+
+    // The Sessions list drops these from its selection before the reload, so the callback must see the old snapshot.
+    var reported: [ReferenceNode]?
+    var sessionsWhenReported: [String]?
+    store.applyRemoval { removed in
+      reported = removed
+      sessionsWhenReported = store.snapshot.sessions.map(\.id)
+    }
+    await waitFor { store.removalUndo != nil && store.snapshot.sessions.isEmpty }
+
+    let removed = try #require(reported)
+    #expect(Set(removed) == [pairDev, soloDev, persona, kit, directive, skill])
+    #expect(sessionsWhenReported == ["pair-dev", "solo-dev"])
+    #expect(SessionsSelectionState.selection(["pair-dev", "solo-dev"], afterRemoving: removed).isEmpty)
+    #expect(Set(store.removalUndo?.removed ?? []) == [pairDev, soloDev, persona, kit, directive, skill])
+    #expect(store.removalUndo?.receipt.trashed.count == originals.count)
+    #expect(try fileContents(under: workspace.projectScopeURL).isEmpty)
+    #expect(!FileManager.default.fileExists(atPath: skillBodyURL.path))
+
+    store.undoLastRemoval()
+    await waitFor { store.removalUndo == nil && store.snapshot.sessions.count == 2 }
+
+    #expect(try fileContents(under: workspace.projectScopeURL) == originals)
+  }
+
+  @Test
+  func aSelectionWithAnyGlobalSessionNeverOpensTheSheet() async throws {
+    let workspace = try RemovalTestWorkspace()
+    defer { workspace.remove() }
+    let store = try await loadedStore(workspace)
+    let soloDevItem = try #require(store.snapshot.sessions.first { $0.id == "solo-dev" })
+    let globalPairDev = WorkspaceSessionListItem(
+      id: "pair-dev",
+      personaId: "solo-developer",
+      directiveId: "small-cli-change",
+      fileURL: workspace.pairDevSessionURL,
+      sourceScope: .global
     )
+
+    store.presentSessionRemoval([soloDevItem, globalPairDev])
+    #expect(store.removalSheet == nil)
+
+    store.presentSessionRemoval([])
     #expect(store.removalSheet == nil)
   }
 
@@ -372,13 +437,25 @@ struct WorkspaceStoreRemovalTests {
     return store
   }
 
+  /// Every regular file under `directory`, by standardized path.
+  private func fileContents(under directory: URL) throws -> [String: Data] {
+    let urls =
+      FileManager.default.enumerator(at: directory, includingPropertiesForKeys: nil)?
+      .compactMap { $0 as? URL } ?? []
+    var contents: [String: Data] = [:]
+    for url in urls where try url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true {
+      contents[url.standardizedFileURL.path] = try Data(contentsOf: url)
+    }
+    return contents
+  }
+
   private func pairDevItem(_ store: WorkspaceStore) throws -> WorkspaceSessionListItem {
     try #require(store.snapshot.sessions.first { $0.id == "pair-dev" })
   }
 
   private func openSheet(_ store: WorkspaceStore, for sessionID: String) async throws {
     let session = try #require(store.snapshot.sessions.first { $0.id == sessionID })
-    store.presentSessionRemoval(session)
+    store.presentSessionRemoval([session])
     await waitFor { store.removalSheet?.fingerprint != nil }
     try #require(store.removalSheet?.canApply == true)
   }
